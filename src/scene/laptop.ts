@@ -255,6 +255,9 @@ export function layoutFor(compact: boolean): Layout {
 /** The orbit between the two views: long enough to read as deliberate, short enough to never feel like a spin. */
 export const VIEW_ORBIT_MS = 950;
 
+/** User Timing measure of the scene's one-time asset build (geometry, atlases, first terminal frame); the browser tests bound it. */
+export const ASSETS_MEASURE = 'jt:laptop-assets';
+
 export interface PoseParams {
   /** 0 = loader entrance, 1 = settled. */
   reveal: number;

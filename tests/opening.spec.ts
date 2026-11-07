@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { test, expect } from '@playwright/test';
 import { identity, nav, hackathonProjects } from '../src/content/site';
-import { VIEW_ORBIT_MS } from '../src/scene/laptop';
+import { ASSETS_MEASURE, VIEW_ORBIT_MS } from '../src/scene/laptop';
 import { STICKERS } from '../src/scene/stickers';
 import { TERMINAL_INTERVAL_MS } from '../src/scene/terminalSpec';
 import {
@@ -16,6 +16,7 @@ import {
   focusedHref,
   gotoAndSettle,
   htmlRoot,
+  measureDurations,
   openingHeight,
   requireBox,
   scene,
@@ -84,6 +85,11 @@ test.describe('opening', () => {
       await expect(stage).toHaveAttribute('data-render-state', 'ready', { timeout: 15_000 });
       await expect(canvas).toHaveCount(1);
       await expect(canvas).toBeVisible();
+      // The one-time asset build (extrusions, keycaps, the legend, sticker, and terminal canvases) stays well
+      // inside the previous artwork's geometry budget on this software renderer.
+      const [build] = await measureDurations(page, ASSETS_MEASURE);
+      testInfo.annotations.push({ type: 'laptop-assets-ms', description: build.toFixed(0) });
+      expect(build, 'asset build time').toBeLessThan(900);
       return;
     }
     // Phones may legitimately use the compact fallback; either way the stage must settle and be consistent.
@@ -166,7 +172,7 @@ test.describe('opening', () => {
     const control = page.getByTestId('view-control');
     await expect(control).toBeVisible();
     await expect(control).toHaveText(/View stickers/);
-    await expect(control).toHaveAttribute('aria-pressed', 'false');
+    await expect(control, 'the accessible name is the next action').toHaveAccessibleName(/View stickers/);
     await expect(htmlRoot(page)).toHaveAttribute('data-view', 'screen');
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
     const box = await requireBox(control);
@@ -176,7 +182,7 @@ test.describe('opening', () => {
     if (testInfo.project.name === 'mobile') await control.tap();
     else await control.click();
     await expect(control).toHaveText(/View screen/);
-    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await expect(control, 'the accessible name changes to the next action').toHaveAccessibleName(/View screen/);
     await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
     // The orbit is a finite tween: well after it the scene is still settled and has not failed.
     await page.waitForTimeout(VIEW_ORBIT_MS + 300);
@@ -218,6 +224,26 @@ test.describe('opening', () => {
     const held = await htmlRoot(page).getAttribute('data-terminal-scene');
     await page.waitForTimeout(TERMINAL_INTERVAL_MS * 2 + 400);
     expect(await htmlRoot(page).getAttribute('data-terminal-scene'), 'no state change while covered').toBe(held);
+
+    // A hidden tab pauses it the same way, and showing it again resumes it.
+    await scrollTo(page, 0);
+    await page.waitForTimeout(350);
+    await expect(scene(page)).toHaveAttribute('data-active', 'true');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(scene(page)).toHaveAttribute('data-active', 'false');
+    const hidden = await htmlRoot(page).getAttribute('data-terminal-scene');
+    await page.waitForTimeout(TERMINAL_INTERVAL_MS * 2 + 400);
+    expect(await htmlRoot(page).getAttribute('data-terminal-scene'), 'no state change while hidden').toBe(hidden);
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(scene(page)).toHaveAttribute('data-active', 'true');
 
     // Back at the top it resumes, and a selected side is respected through the return.
     await scrollTo(page, 0);

@@ -26,11 +26,14 @@ import {
   type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { BODY, VIEW_ORBIT_MS, easeInOutCubic, groupPose, hingePose, keyLayout, keyboardWell, layoutFor, speakers, trackpad, type Key, type Pose, type PoseParams } from './laptop';
+import { ASSETS_MEASURE, BODY, VIEW_ORBIT_MS, easeInOutCubic, groupPose, hingePose, keyLayout, keyboardWell, layoutFor, speakers, trackpad, type Key, type Pose, type PoseParams } from './laptop';
 import { motion } from './motion';
 import { ALUMINIUM, paintLidTextures } from './stickerTexture';
 import { TERMINAL_INTERVAL_MS, TERMINAL_STATES } from './terminalSpec';
 import { createTerminalPainter, type TerminalPainter } from './terminalTexture';
+
+const ASSETS_MARK_START = `${ASSETS_MEASURE}:start`;
+const ASSETS_MARK_END = `${ASSETS_MEASURE}:end`;
 
 interface FrameState {
   group: Pose;
@@ -414,7 +417,13 @@ export function LaptopMesh() {
   const compact = size.width < 768;
   const layout = useMemo(() => layoutFor(compact), [compact]);
 
-  const [assets] = useState(() => createAssets(gl.capabilities.getMaxAnisotropy()));
+  const [assets] = useState(() => {
+    performance.mark(ASSETS_MARK_START);
+    const built = createAssets(gl.capabilities.getMaxAnisotropy());
+    performance.mark(ASSETS_MARK_END);
+    performance.measure(ASSETS_MEASURE, ASSETS_MARK_START, ASSETS_MARK_END);
+    return built;
+  });
 
   useEffect(() => {
     const root = document.documentElement;
