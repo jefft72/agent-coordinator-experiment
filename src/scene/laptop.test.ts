@@ -179,6 +179,43 @@ describe('framing', () => {
     }
   });
 
+  it('keeps the whole machine inside the viewport all through the orbit on every layout', () => {
+    for (const [layout, viewport] of [
+      [DESKTOP, DESKTOP_VIEW],
+      [COMPACT, PHONE_VIEW],
+      [COMPACT, NARROW_VIEW],
+    ] as const) {
+      for (const view of [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]) {
+        const b = projectedBounds(layout, viewport, { ...FRONT, view });
+        expect(b.right, `right edge at view ${view}`).toBeLessThan(0.99);
+        expect(b.left, `left edge at view ${view}`).toBeGreaterThan(layout === DESKTOP ? 0.4 : 0.01);
+        expect(b.top, `top edge at view ${view}`).toBeGreaterThan(layout === DESKTOP ? 0.08 : 0.4);
+        expect(b.bottom, `bottom edge at view ${view}`).toBeLessThan(0.95);
+      }
+    }
+  });
+
+  it('paints the poster far to near with the deck details after the deck, the screen after the lid front, and the stickers after the lid back in their own order', () => {
+    for (const params of [FRONT, REAR]) {
+      const faces = projectedFaces(DESKTOP, DESKTOP_VIEW, params, STICKERS);
+      const at = (part: string, name?: string) => faces.findIndex((f) => f.part === part && (name === undefined || f.name === name));
+      const last = (part: string) => faces.length - 1 - [...faces].reverse().findIndex((f) => f.part === part);
+      expect(at('deck')).toBeGreaterThan(at('base', 'top'));
+      expect(at('keys')).toBeGreaterThan(at('deck'));
+      expect(at('trackpad')).toBeGreaterThan(at('base', 'top'));
+      expect(at('screen')).toBeGreaterThan(at('lid', 'top'));
+      expect(at('stickers')).toBeGreaterThan(at('lid', 'bottom'));
+      expect(last('stickers') - at('stickers')).toBe(STICKERS.length - 1);
+      const stickerOrder = faces.filter((f) => f.part === 'stickers').map((f) => f.index);
+      expect(stickerOrder).toEqual(STICKERS.map((_, i) => i));
+    }
+    // Front view: the lid stands behind the deck, so it is painted first; rear view: the lid is nearer and painted last.
+    const front = projectedFaces(DESKTOP, DESKTOP_VIEW, FRONT, STICKERS);
+    expect(front.findIndex((f) => f.part === 'lid')).toBeLessThan(front.findIndex((f) => f.part === 'base' && f.name === 'top'));
+    const rear = projectedFaces(DESKTOP, DESKTOP_VIEW, REAR, STICKERS);
+    expect(rear.findIndex((f) => f.part === 'lid' && f.name === 'bottom')).toBeGreaterThan(rear.findIndex((f) => f.part === 'keys'));
+  });
+
   it.each([
     ['phone', PHONE_VIEW],
     ['narrow', NARROW_VIEW],

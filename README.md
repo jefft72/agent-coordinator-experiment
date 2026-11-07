@@ -3,8 +3,9 @@
 A static site built with React, TypeScript, and Vite.
 The page is one native document of five chapters: the opening with Jeffrey Tseng, then Hackathons, Experience, Ventures, and About with Contact.
 The opening fills the first viewport: the name and three identity lines, and one WebGL scene rendered with react-three-fiber.
-The scene is a JT buckle in polished silver: a heavy italic J and T fused into an elongated oval rim as one continuous piece of metal, with thorns growing from the letters and the rim, drawn as one compound outline, extruded with a small bevel, and domed on its front face, lit by one painted sky with a soft studio disc, a dim glow, and a narrow cool strip.
-On desktop the opening pins with CSS sticky while the Hackathons chapter rises over it; the identity plane recedes ahead of the rising surface, the letters turn modestly and travel up and right in between, and the scene stops rendering once covered.
+The scene is one open silver 14-inch MacBook Pro of the 2021 generation, built from standard three.js extrusions and instanced keycaps, showing the Cornflower Glass WezTerm, tmux, and Neovim terminal from the previous landing page on its screen, with its lid covered in a collection of original stickers.
+A single control under the machine turns it between the screen and the stickers.
+On desktop the opening pins with CSS sticky while the Hackathons chapter rises over it; the identity plane recedes ahead of the rising surface, the laptop turns modestly and travels up and right in between, and the scene stops rendering once covered.
 Below the opening, native scrolling drives one choreography: project titles and media arrive into their reading positions, each later chapter takes over with its title and first story on separate planes, and the OpenCraft media holds while the light Experience surface advances over it.
 Every fact, link, and project detail lives in semantic HTML and remains available without WebGL, without JavaScript animation, and on a keyboard.
 
@@ -29,7 +30,7 @@ npm run preview:subpath # serve it on http://localhost:4174/agent-coordinator-ex
 
 ```sh
 npm run lint          # eslint and tsc
-npm test              # vitest unit tests: content model and hygiene, buckle outline, solid, framing, and poses
+npm test              # vitest unit tests: content model and hygiene, laptop body and keyboard, views, framing, stickers, terminal transcription
 npm run test:browser  # builds both outputs, then Playwright in Google Chrome (channel "chrome")
 npm run check         # lint, unit tests, then browser tests: the same sequence CI runs
 npm run screenshots   # review captures into .context/screens/ (untracked)
@@ -65,16 +66,18 @@ Every action in the workflow is pinned to a release commit SHA with the version 
   There is no scroll hijacking, no scroll snapping, and no dead scroll interval; the only pinned elements are the opening during its short handoff and the OpenCraft media during the Hackathons-to-Experience cover on desktop.
 - `src/lib/reveal.ts` writes `--reveal` on every `[data-reveal]` element as its top edge travels into the reading zone, and `--takeover` on every `[data-takeover]` chapter (with `--covered` on the chapter beneath) as its surface rises.
   The stylesheets read those variables with the settled value as fallback, so content is in place before the tracker runs, and only media planes recede: prose, awards, controls, and links stay fully opaque while they can be read.
-- Pointer movement over the opening turns the buckle by a few degrees, which sweeps the reflections across the letters and rim, and settles when the pointer leaves; the object never follows the cursor across the page.
+- Pointer movement over the opening turns the laptop by a few degrees, which sweeps the reflections across the deck and lid, and settles when the pointer leaves; the object never follows the cursor across the page.
   Touch devices get the same reveal and scroll transition without the pointer response.
-- The scene renders on demand: one frame per scroll, pointer, or preference change, plus frames while a value is still easing, and none once everything has settled, the opening is covered, or the document is hidden.
+- The scene renders on demand: one frame per scroll, pointer, view, or preference change, plus frames while a value is still easing and one per terminal state change, and none once everything has settled, the opening is covered, or the document is hidden.
   There is no idle animation loop.
+- The `View stickers` / `View screen` button is a real button reachable by keyboard, touch, and pointer; it orbits the whole laptop to a rear three-quarter view over about a second with a gentle ease, retargets if pressed again mid-turn, and the selected side persists through the scroll handoff and back.
+- The terminal on the screen is an authored, looping mock transcribed from the old landing page, not a live shell: it cycles its four states every 2200 ms only while the opening is on screen, the tab is visible, and motion is allowed, and it repaints its texture only on those changes.
 - Each hackathon spread has three labelled contribution controls, a tablist with arrow-key, Home, and End support, that reveal one part of the work in a reserved area and highlight the matching steps of a named flow or schematic.
   The award, ownership sentence, figures, and proof links stay outside the controls.
 - The UPlate gallery shows one real screenshot at a time with previous and next controls that wrap, a counter, and the caption of the current screenshot; all three images stay in the document.
 - The header takes the colour of the chapter under it and marks the current chapter with aria-current; the five destinations are real anchors that land on the chapter heading, cold or warm, under both deployment bases.
   Its field and type switch together the moment the zone changes, with no colour transition, so the links never pass through an unreadable intermediate palette; only their dimming and underline ease.
-- Reduced motion keeps every chapter and control, unpins the opening, shows the complete buckle at rest, removes every arrival, takeover, and hold, and switches states immediately; the tracker follows a live change of the preference in both directions without a reload.
+- Reduced motion keeps every chapter and control, unpins the opening, shows the complete laptop at rest with the terminal holding one readable state, switches the view without an orbit, removes every arrival, takeover, and hold, and switches states immediately; the tracker follows a live change of the preference in both directions without a reload.
 - The opening is at least one full viewport, measured as `100lvh` with a floor for short screens, so no part of the Hackathons chapter shows at rest; when phone browser chrome collapses, the newly visible band is the opening's own margin.
 - Section links stop below the fixed header.
 
@@ -82,20 +85,26 @@ Query parameters used by the test suite: `?intro=skip`, `?intro=play`, `?webgl=o
 
 ## Artwork
 
-`src/scene/monogram.ts` is pure math shared by the WebGL scene, the SVG poster, and the unit tests: the emblem as one compound outline (the outer oval with its two thorns, and a single negative-space contour that follows the rim's inner edge and detours around the letters where they grow out of it), the forward slant, the four letter thorns and their rooting fillets, the coves where the letters join the rim (circular fillets solved to meet the sampled ellipse exactly), the rest pose per layout, the scroll turn and travel, the loader's entrance pose, the pointer tilt, and the camera projection.
-The drawn outline is the flat cap and the silhouette is the cap grown by the bevel, so every thorn ends in a tiny finite arc that keeps the bevel well-formed, and the unit tests check that both contours are simple, that the negative space lies inside the oval, that every concave corner clears the bevel, where the letters attach, and that the J and T still read by sampling the metal along probe lines.
-`src/scene/monogramMesh.ts` builds the solid with three's standard beveled ExtrudeGeometry of that compound shape, then replaces the front cap with a shallow dome: a Delaunay triangulation (Delaunator, with robust orientation predicates) of the outline resampled to short segments plus a regular interior grid kept clear of the outline, with the triangles outside the cap removed, lifted by a Poisson field solved on a grid to a measured tolerance, shaped by a smoothstep so it leaves every edge with zero slope, and sampled bicubically so heights and normals are smooth across grid cells; normals come from that field's gradient, and the outline vertices stay on the flat plane so the bevel meets them without a crack, while the back cap stays flat and the walls and bevel take the profile's analytic normals.
-A Delaunay triangulation is not guaranteed to contain every outline segment, so the unit tests verify the actual cap: every resampled boundary segment is a single-incidence edge or a collinear chain of them, every interior edge has two opposite incidences, no edge crosses the outline, the covered area equals the sampled polygon's, and the cap is one connected piece.
-The build runs once at scene creation and records its sizes, convergence, and time, which the unit tests bound.
-`src/scene/Letters.tsx` poses the one mesh every frame from the shared motion state and requests frames only while something is still moving.
-`src/scene/MonogramSvg.tsx` draws the same compound path through the same camera as a dark back silhouette, a bevel band painted as a round-joined stroke, and the flat cap on top, with the rim's opening left transparent, which is the WebGL-off, failure, and loading picture.
-`src/scene/environment.ts` paints the reflection environment per fragment on one sphere, so the caps and bevels reflect broad gradients with no visible light cards: the caps mirror a dim glow behind the camera and sit just outside one soft studio disc, which the domed bodies roll into, and a single narrow cool strip lands as a crisp line on the edges that face left.
+`src/scene/laptop.ts` is pure math shared by the WebGL scene, the SVG poster, and the unit tests: the 14-inch 2021 MacBook Pro's dimensions with its 15.5 mm closed thickness shared across base, lid, and gap, the six-row US keyboard layout with every key's size and legend, the trackpad and speaker grilles, the hinge group that opens the lid 110 degrees, the rest and sticker-facing poses per layout, the scroll turn and travel, the loader's entrance pose, the pointer tilt, the camera projection, and every face of the machine projected for a given pose.
+`src/scene/LaptopMesh.tsx` builds the solid from three's standard bevelled extrusions of rounded plans (the base with its recessed keyboard well cut as a hole, and the lid), instanced rounded keycaps with one merged quad mesh carrying a canvas legend atlas, a rounded bezel and screen plane on the lid's front, and a textured face on its back; it poses the hierarchy every frame from the shared motion state, tweens the view orbit, and requests frames only while something is still moving.
+`src/scene/terminalSpec.ts` is a verbatim transcription of the old landing page's `TerminalSetup.tsx` (jefft72/jtseng-website at 59191ab48e79ac3dc06f0f10dbbea1c16cdf1093): the Cornflower Glass palette, the editor, Codex, and tests panes, the tmux line, and the four mock states on their 2200 ms interval.
+That section was an authored looping mock, and it remains one here; nothing in it reflects this site's own checks.
+`src/scene/terminalTexture.ts` paints it on a 2048 px canvas over the old site's `public/terminal-wallpaper.jpg`, blurred behind the glass window as the original's backdrop filter did, in JetBrains Mono, and the texture is uploaded only when the state changes.
+`src/scene/stickers.ts` lays out the sticker collection on the lid's back in lid units, and its unit tests bound the count, the coverage, the variety, and that every sticker lies on the lid; `src/scene/stickerTexture.ts` paints the collection as one colour canvas plus one surface canvas whose channels are roughness and metalness, so vinyl reads matte or laminated against the polished aluminium.
+`src/scene/LaptopSvg.tsx` draws the same faces through the same camera, painted far to near, with the terminal's pane layout on the screen and the sticker footprints on the lid, which is the WebGL-off, failure, and loading picture in whichever view is selected.
+`src/scene/environment.ts` paints a neutral studio per fragment on one sphere: a generous overhead softbox the deck mirrors, a key disc near the camera axis, a broad low fill the lid's back mirrors in its sticker pose, and one narrow cool strip for a crisp edge line.
 
 ## Fonts
 
 Archivo by Omnibus-Type, served locally from `public/fonts/archivo/` under the SIL Open Font License 1.1.
 The license text is in `public/fonts/archivo/OFL.txt`.
 Source: https://github.com/Omnibus-Type/Archivo
+
+JetBrains Mono by JetBrains, served locally from `public/fonts/jetbrains-mono/` under the SIL Open Font License 1.1 and used only for the terminal on the laptop's screen, as the old landing page did.
+The license text is in `public/fonts/jetbrains-mono/OFL.txt`.
+Source: https://github.com/JetBrains/JetBrainsMono (release 2.304)
+
+The wallpaper behind the terminal, `public/terminal-wallpaper.jpg`, is the old landing page's own `public/terminal-wallpaper.jpg` from jefft72/jtseng-website at 59191ab48e79ac3dc06f0f10dbbea1c16cdf1093, reused unchanged.
 
 ## Content
 

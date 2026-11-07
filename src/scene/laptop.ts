@@ -186,6 +186,9 @@ export interface Layout {
   stickersLift: number;
   /** Sideways travel at the far end of the orbit, so the turned machine stays centred in its region. */
   stickersShift: number;
+  /** Sideways travel and shrink at the middle of the orbit, where the swung-out lid would otherwise reach the viewport's edge. */
+  orbitSwing: number;
+  orbitShrink: number;
   foldPitch: number;
   foldYaw: number;
   foldTravel: Vec2;
@@ -203,6 +206,8 @@ export const DESKTOP: Layout = {
   stickers: [9, 149, 0],
   stickersLift: 0.1,
   stickersShift: 0.35,
+  orbitSwing: -0.8,
+  orbitShrink: 0.05,
   foldPitch: -4,
   foldYaw: 18,
   foldTravel: [1.0, 1.2],
@@ -220,6 +225,8 @@ export const COMPACT: Layout = {
   stickers: [9, 151, 0],
   stickersLift: 0.08,
   stickersShift: 0.3,
+  orbitSwing: -0.12,
+  orbitShrink: 0.16,
   foldPitch: -4,
   foldYaw: 14,
   foldTravel: [0.8, 1.0],
@@ -279,7 +286,9 @@ function mixAngle(a: number, b: number, t: number): number {
  * screen centre. The view orbit turns the whole object about its vertical
  * axis from the rest yaw to the sticker yaw the long way round the front
  * three-quarter, lifting it a little at the far end so the lid reads
- * squarely; the fold and the pointer add their own small turns on top.
+ * squarely and easing it sideways through the middle so the swung-out lid
+ * stays inside the viewport; the fold and the pointer add their own small
+ * turns on top.
  */
 export function groupPose(layout: Layout, viewport: Viewport, params: PoseParams, out: Pose = freshPose()): Pose {
   const reveal = easeInOutCubic(params.reveal);
@@ -289,7 +298,8 @@ export function groupPose(layout: Layout, viewport: Viewport, params: PoseParams
   const halfHeight = Math.tan((layout.fov * DEG) / 2) * distance;
   const aspect = viewport.width / Math.max(1, viewport.height);
   const centre = screenCentre(layout, viewport, scratchCentre);
-  out.position[0] = (centre[0] - 0.5) * 2 * halfHeight * aspect + layout.foldTravel[0] * fold + layout.stickersShift * view;
+  out.position[0] =
+    (centre[0] - 0.5) * 2 * halfHeight * aspect + layout.foldTravel[0] * fold + layout.stickersShift * view + layout.orbitSwing * Math.sin(Math.PI * view);
   out.position[1] = (0.5 - centre[1]) * 2 * halfHeight + layout.foldTravel[1] * fold + layout.stickersLift * view;
   out.position[2] = -distance;
   const pointerX = params.pointerX ?? 0;
@@ -299,7 +309,7 @@ export function groupPose(layout: Layout, viewport: Viewport, params: PoseParams
   out.rotation[0] = (pitch + layout.revealPitch * (1 - reveal) + layout.foldPitch * fold - pointerY * 2.5) * DEG;
   out.rotation[1] = (yaw + layout.foldYaw * fold + pointerX * 3.5) * DEG;
   out.rotation[2] = layout.rest[2] * DEG;
-  out.scale = layout.scale;
+  out.scale = layout.scale * (1 - layout.orbitShrink * Math.sin(Math.PI * view));
   return out;
 }
 
@@ -566,7 +576,27 @@ export function projectedFaces(layout: Layout, viewport: Viewport, params: PoseP
     faces.push(face('stickers', `sticker${i}`, lid, outline, fov, aspect, i));
   });
 
-  faces.sort((a, b) => b.depth - a.depth);
+  // Painter's order, far to near, with each slab's surface details pinned just after their own slab face: the
+  // deck's well, trackpad, and keys follow the base's top; the screen follows the lid's front; the stickers
+  // follow the lid's back in their own order, later ones on top, as the atlas paints them.
+  const depthOf = (part: FacePart, name: string) => faces.find((f) => f.part === part && f.name === name)?.depth ?? 0;
+  const baseTop = depthOf('base', 'top'), lidFront = depthOf('lid', 'top'), lidBack = depthOf('lid', 'bottom');
+  const order = (f: Face): number => {
+    switch (f.part) {
+      case 'deck':
+      case 'trackpad':
+        return baseTop - 1e-3;
+      case 'keys':
+        return baseTop - 2e-3;
+      case 'screen':
+        return lidFront - 1e-3;
+      case 'stickers':
+        return lidBack - 1e-3 - (f.index ?? 0) * 1e-6;
+      default:
+        return f.depth;
+    }
+  };
+  faces.sort((a, b) => order(b) - order(a));
   return faces;
 }
 

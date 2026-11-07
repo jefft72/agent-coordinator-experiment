@@ -1,6 +1,9 @@
 /// <reference lib="dom" />
 import { test, expect } from '@playwright/test';
 import { identity, nav, hackathonProjects } from '../src/content/site';
+import { VIEW_ORBIT_MS } from '../src/scene/laptop';
+import { STICKERS } from '../src/scene/stickers';
+import { TERMINAL_INTERVAL_MS } from '../src/scene/terminalSpec';
 import {
   SETTLED_LOAD_STATES,
   SETTLED_RENDER_STATES,
@@ -124,42 +127,127 @@ test.describe('opening', () => {
     }
   });
 
-  test('?webgl=off renders the static poster of the emblem without any canvas', async ({ page }) => {
+  test('?webgl=off renders the static poster of the open laptop without any canvas, and the control turns it', async ({ page }) => {
     await page.goto('/?webgl=off&intro=skip');
     await expect(scene(page)).toHaveAttribute('data-render-state', 'fallback', { timeout: 15_000 });
     const fallback = page.getByTestId('scene-fallback');
     await expect(fallback).toBeVisible();
-    await expect(fallback.locator('g[data-part="emblem"]')).toHaveCount(1);
-    await expect(fallback.locator('g[data-part] path')).toHaveCount(3);
-    // The poster is projected at the real viewport size: the emblem is one elongated oval whose cap (the third path,
-    // over the dark back and the bevel band) is painted on the rim and the letters but not in the open centre.
-    const probe = await fallback.locator('g[data-part] path:nth-of-type(3)').evaluate((node) => {
-      const path = node as SVGGeometryElement;
-      const r = path.getBoundingClientRect();
-      const svg = path.ownerSVGElement!;
-      const toSvg = (x: number, y: number) => {
-        const point = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!.inverse());
-        return new DOMPoint(point.x, point.y);
-      };
-      const cx = (r.left + r.right) / 2;
-      const cy = (r.top + r.bottom) / 2;
-      // Three probes across the middle of the oval, between and beside the letters, and one on the rim's left band.
-      const open = [0.5, 0.56, 0.44].map((f) => path.isPointInFill(toSvg(r.left + r.width * f, cy)));
-      const band = path.isPointInFill(toSvg(r.left + 3, cy));
-      // The letters: material is present somewhere in the upper-left quarter and the lower-right quarter.
-      let letters = 0;
-      for (let i = 0; i < 40; i++) {
-        if (path.isPointInFill(toSvg(r.left + r.width * (0.2 + i * 0.015), r.top + r.height * 0.3))) letters++;
-      }
-      return { width: r.width, height: r.height, open, band, letters, cx };
-    });
-    // The oval is 1.55:1; its two rim thorns extend the painted box above and below, so the box itself is a little squarer.
-    expect(probe.width / probe.height, 'the emblem is an elongated oval').toBeGreaterThan(1.15);
-    expect(probe.width).toBeGreaterThan(150);
-    expect(probe.band, 'the rim band is painted').toBe(true);
-    expect(probe.open.some((hit) => !hit), 'the centre of the oval is open').toBe(true);
-    expect(probe.letters, 'the letters are painted inside the oval').toBeGreaterThan(2);
+    await expect(fallback).toHaveAttribute('data-view', 'screen');
+    // The screen-facing poster: base, deck, keys, trackpad, lid, and the screen with its panes; no stickers show.
+    await expect(fallback.locator('g[data-part="base"]')).not.toHaveCount(0);
+    await expect(fallback.locator('g[data-part="lid"]')).not.toHaveCount(0);
+    await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(1);
+    await expect(fallback.locator('g[data-part="trackpad"]')).toHaveCount(1);
+    await expect(fallback.locator('g[data-part="stickers"]')).toHaveCount(0);
+    const keys = await fallback.locator('g[data-part="keys"]').count();
+    expect(keys, 'the keyboard is drawn key by key').toBeGreaterThan(70);
+    const screenBox = await requireBox(fallback.locator('g[data-part="screen"] > path').first());
+    const baseBox = await requireBox(fallback.locator('g[data-part="base"][data-face="top"] path'));
+    expect(screenBox.width, 'the screen is a substantial part of the picture').toBeGreaterThan(150);
+    expect(screenBox.y + screenBox.height / 2, 'the screen stands above the deck').toBeLessThan(baseBox.y + baseBox.height / 2);
+    expect(await fallback.locator('g[data-part="screen"] path').count(), 'the terminal pane layout is drawn on the screen').toBeGreaterThan(8);
     await expect(page.locator('canvas')).toHaveCount(0);
+
+    // The poster follows the view control: the lid's back with every sticker, and no screen.
+    await page.getByTestId('view-control').click();
+    await expect(fallback).toHaveAttribute('data-view', 'stickers');
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
+    await expect(fallback.locator('g[data-part="stickers"]')).toHaveCount(STICKERS.length);
+    await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(0);
+    await expect(page.getByTestId('view-control')).toHaveText(/View screen/);
+    await page.getByTestId('view-control').click();
+    await expect(fallback).toHaveAttribute('data-view', 'screen');
+    await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(1);
+  });
+
+  test('the view control turns the laptop to its stickers and back by pointer, keyboard, and touch, and survives an interruption', async ({ page }, testInfo) => {
+    await gotoAndSettle(page, '/?intro=skip');
+    await waitForRenderState(page, SETTLED_RENDER_STATES);
+    const control = page.getByTestId('view-control');
+    await expect(control).toBeVisible();
+    await expect(control).toHaveText(/View stickers/);
+    await expect(control).toHaveAttribute('aria-pressed', 'false');
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'screen');
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    const box = await requireBox(control);
+    expect(box.height, 'a comfortable touch target').toBeGreaterThanOrEqual(40);
+    expect(box.y + box.height, 'the control sits inside the first viewport').toBeLessThanOrEqual(viewport.height);
+
+    if (testInfo.project.name === 'mobile') await control.tap();
+    else await control.click();
+    await expect(control).toHaveText(/View screen/);
+    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
+    // The orbit is a finite tween: well after it the scene is still settled and has not failed.
+    await page.waitForTimeout(VIEW_ORBIT_MS + 300);
+    await expect(scene(page)).toHaveAttribute('data-render-state', /^(ready|fallback)$/);
+
+    // Keyboard: the control is a real button in the tab order after the nav.
+    await control.focus();
+    await expect(control).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(control).toHaveText(/View stickers/);
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'screen');
+    await page.keyboard.press('Space');
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
+
+    // Interruption: toggling again mid-orbit retargets and still lands on the requested side.
+    await control.click();
+    await page.waitForTimeout(Math.round(VIEW_ORBIT_MS / 3));
+    await control.click();
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
+    await page.waitForTimeout(VIEW_ORBIT_MS + 300);
+    await expect(control).toHaveText(/View screen/);
+    await expect(scene(page)).toHaveAttribute('data-render-state', /^(ready|fallback)$/);
+  });
+
+  test('desktop: the terminal mock advances on its interval only while the opening is on screen and motion is allowed', async ({ page }, testInfo) => {
+    skipUnlessProject(testInfo, 'desktop');
+    await gotoAndSettle(page, '/?intro=skip');
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'ready', { timeout: 15_000 });
+    await expect(htmlRoot(page)).toHaveAttribute('data-terminal-scene', '0');
+    // One full interval plus slack: the mock has moved to its second state.
+    await expect(htmlRoot(page)).toHaveAttribute('data-terminal-scene', '1', { timeout: TERMINAL_INTERVAL_MS + 1_500 });
+    await expect(htmlRoot(page)).toHaveAttribute('data-terminal-scene', '2', { timeout: TERMINAL_INTERVAL_MS + 1_500 });
+
+    // Covered by the first chapter: the scene is inactive and the mock holds its state.
+    const end = await openingHeight(page);
+    await scrollTo(page, end + 200);
+    await page.waitForTimeout(350);
+    await expect(scene(page)).toHaveAttribute('data-active', 'false');
+    const held = await htmlRoot(page).getAttribute('data-terminal-scene');
+    await page.waitForTimeout(TERMINAL_INTERVAL_MS * 2 + 400);
+    expect(await htmlRoot(page).getAttribute('data-terminal-scene'), 'no state change while covered').toBe(held);
+
+    // Back at the top it resumes, and a selected side is respected through the return.
+    await scrollTo(page, 0);
+    await page.waitForTimeout(350);
+    await expect(scene(page)).toHaveAttribute('data-active', 'true');
+    await expect(htmlRoot(page)).not.toHaveAttribute('data-terminal-scene', held ?? '', { timeout: TERMINAL_INTERVAL_MS + 1_500 });
+    await page.getByTestId('view-control').click();
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
+    await scrollTo(page, end + 200);
+    await page.waitForTimeout(350);
+    await scrollTo(page, 0);
+    await page.waitForTimeout(350);
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
+    await expect(page.getByTestId('view-control')).toHaveText(/View screen/);
+  });
+
+  test('desktop: under reduced motion the terminal holds one readable state and the view switches at once', async ({ page }, testInfo) => {
+    skipUnlessProject(testInfo, 'desktop');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoAndSettle(page, '/?intro=skip');
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'ready', { timeout: 15_000 });
+    await expect(htmlRoot(page)).toHaveAttribute('data-terminal-scene', '0');
+    await page.waitForTimeout(TERMINAL_INTERVAL_MS * 2 + 400);
+    expect(await htmlRoot(page).getAttribute('data-terminal-scene'), 'the mock never advances under reduced motion').toBe('0');
+    await page.getByTestId('view-control').click();
+    await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'ready');
+    // A live change back to no-preference lets the mock advance again without a reload.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(htmlRoot(page)).not.toHaveAttribute('data-terminal-scene', '0', { timeout: TERMINAL_INTERVAL_MS + 1_500 });
   });
 
   test('keyboard reaches the nav links in order and Enter on Hackathons scrolls to the heading', async ({ page }) => {
@@ -389,7 +477,7 @@ test.describe('opening', () => {
 
   test('compact: the artwork is framed under the identity lines with a quiet lower margin', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'mobile', 'narrow');
-    // The poster projects the same emblem through the same camera, so its paths stand in for the WebGL silhouette.
+    // The poster projects the same laptop through the same camera, so its paths stand in for the WebGL silhouette.
     await gotoAndSettle(page, '/?intro=skip&webgl=off');
     await expect(scene(page)).toHaveAttribute('data-render-state', 'fallback');
     const identityBox = await requireBox(page.getByTestId('identity'));
