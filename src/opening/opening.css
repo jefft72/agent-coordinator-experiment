@@ -249,3 +249,66 @@
     line-height: 26px;
   }
 }
+
+/* The one artwork control, under the laptop. On desktop it sits at the right
+   gutter below the object, recedes with the identity plane during the handoff,
+   and is hidden with the opening once covered; on phones it sits in the quiet
+   lower margin under the machine. */
+.opening__control {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 64px;
+  display: flex;
+  justify-content: flex-end;
+}
+.view-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: rgba(10, 11, 13, 0.55);
+  color: var(--paper-soft);
+  cursor: pointer;
+  transition: color 240ms var(--ease-out), border-color 240ms var(--ease-out), background-color 240ms var(--ease-out);
+}
+.view-control:hover,
+.view-control:focus-visible {
+  color: var(--paper);
+  border-color: var(--paper);
+}
+.view-control:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.view-control__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--silver);
+  box-shadow: 0 0 0 3px rgba(217, 219, 221, 0.18);
+}
+.view-control[data-view='stickers'] .view-control__dot {
+  background: #91b4ff;
+  box-shadow: 0 0 0 3px rgba(145, 180, 255, 0.2);
+}
+@media (min-width: 768px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
+  .opening__control {
+    transform: translateY(calc(var(--handoff-px, 0px) * -0.92));
+    opacity: calc(1 - max(0, (var(--handoff, 0) - 0.06)) / 0.3);
+  }
+}
+@media (max-width: 767px) {
+  .opening__control {
+    right: auto;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+  }
+  .view-control {
+    min-height: 40px;
+    padding: 0 16px;
+  }
+}
