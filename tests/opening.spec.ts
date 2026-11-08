@@ -170,7 +170,7 @@ test.describe('opening', () => {
     await expect(fallback.locator('g[data-artwork="lid"]')).toHaveCount(0);
   });
 
-  test('the laptop region is a focusable surface over the object with a visible hint, clear of the header and the name', async ({ page }) => {
+  test('the laptop region is a focusable surface over the object with a visible hint, clear of the header and the name', async ({ page }, testInfo) => {
     await gotoAndSettle(page, '/?intro=skip');
     await waitForRenderState(page, SETTLED_RENDER_STATES);
     const control = page.getByTestId('laptop-control');
@@ -183,21 +183,31 @@ test.describe('opening', () => {
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
     const box = await requireBox(control);
     const name = await requireBox(page.locator('h1#name'));
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
-    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+    const identity = await requireBox(page.getByTestId('identity'));
+    const headerHeight = await requireBox(page.locator('header[data-testid="site-header"]')).then((r) => r.height);
+    // A gutter inside the viewport, below the header, so the focus ring has room and is never cut.
+    expect(box.x).toBeGreaterThanOrEqual(8);
+    expect(box.y, 'the region starts below the header').toBeGreaterThanOrEqual(headerHeight + 8);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - 8);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 8);
+    // Most of the object stays draggable: the region is still a substantial part of the viewport.
+    expect(box.width / viewport.width).toBeGreaterThan(testInfo.project.name === 'desktop' ? 0.4 : 0.6);
+    expect(box.height / viewport.height).toBeGreaterThan(0.2);
     // The header stays on top of the region, so every nav link is still the element under the pointer.
     for (const link of await page.locator('header[data-testid="site-header"] nav a').all()) {
       const r = await requireBox(link);
       const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? '', [r.x + r.width / 2, r.y + r.height / 2]);
       expect(hit, `nav link at ${Math.round(r.x)},${Math.round(r.y)} is reachable`).toBe('A');
     }
-    // The region never covers the name: at most a sliver of the name's box beyond the last glyph, and never its centre.
-    const overlapX = Math.max(0, Math.min(box.x + box.width, name.x + name.width) - Math.max(box.x, name.x));
-    const overlapY = Math.max(0, Math.min(box.y + box.height, name.y + name.height) - Math.max(box.y, name.y));
-    expect((overlapX * overlapY) / (name.width * name.height), 'overlap with the name box').toBeLessThan(0.05);
-    const centre = { x: name.x + name.width / 2, y: name.y + name.height / 2 };
-    expect(centre.x >= box.x && centre.x <= box.x + box.width && centre.y >= box.y && centre.y <= box.y + box.height).toBe(false);
+    // The region never touches the name or the identity lines, with a gutter for the focus ring.
+    for (const [label, text] of [
+      ['name', name],
+      ['identity', identity],
+    ] as const) {
+      const gapX = Math.max(box.x - (text.x + text.width), text.x - (box.x + box.width));
+      const gapY = Math.max(box.y - (text.y + text.height), text.y - (box.y + box.height));
+      expect(Math.max(gapX, gapY), `clearance between the region and the ${label}`).toBeGreaterThanOrEqual(8);
+    }
     expect(await control.evaluate((el) => getComputedStyle(el).touchAction)).toMatch(/pan-y/);
   });
 

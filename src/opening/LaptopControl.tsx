@@ -1,10 +1,62 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
-import { DRAG_SWEEP, PITCH_RANGE, PITCH_STEP, YAW_STEP, interactionBounds, layoutFor, nearestFront, type Bounds } from '../scene/laptop';
+import { DRAG_SWEEP, PITCH_RANGE, PITCH_STEP, YAW_STEP, interactionBounds, layoutFor, nearestFront } from '../scene/laptop';
 import { motion, setLaptopPose } from '../scene/motion';
 
 /** A touch must travel this far mostly sideways before it is a drag; a mostly vertical touch stays native page scroll. */
 const TOUCH_INTENT_PX = 8;
+/** Breathing room between the region (and its focus ring) and the viewport edges, the header, and the opening's text. */
+const GUTTER_PX = 12;
+
+interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function rectOf(element: Element | null, origin: DOMRect): Rect | null {
+  if (!element) return null;
+  const r = element.getBoundingClientRect();
+  return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
+}
+
+function intersects(a: Rect, b: Rect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * The region in pixels inside the opening: the mathematical envelope of
+ * every pose, kept a gutter inside the viewport and below the fixed header,
+ * and pushed off the measured name and identity lines so no letter ink is
+ * ever under the region or its focus ring. The envelope is cut along the
+ * edge that loses the least area: on desktop the name takes a strip off
+ * the left, on phones the identity lines take a strip off the top.
+ */
+function measureRegion(compact: boolean, opening: HTMLElement): Rect | null {
+  const viewport = readViewport();
+  const envelope = interactionBounds(layoutFor(compact), viewport);
+  const origin = opening.getBoundingClientRect();
+  const headerHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 0;
+  const region: Rect = {
+    left: Math.max(GUTTER_PX, envelope.left * viewport.width),
+    top: Math.max(headerHeight + GUTTER_PX, envelope.top * viewport.height),
+    right: Math.min(viewport.width - GUTTER_PX, envelope.right * viewport.width),
+    bottom: Math.min(viewport.height - GUTTER_PX, envelope.bottom * viewport.height),
+  };
+  for (const text of [rectOf(opening.querySelector('.opening__name'), origin), rectOf(opening.querySelector('.opening__identity'), origin)]) {
+    if (!text || !intersects(region, { left: text.left - GUTTER_PX, top: text.top - GUTTER_PX, right: text.right + GUTTER_PX, bottom: text.bottom + GUTTER_PX })) continue;
+    const cuts: Array<[number, Partial<Rect>]> = [
+      [(text.right + GUTTER_PX - region.left) * (region.bottom - region.top), { left: text.right + GUTTER_PX }],
+      [(text.bottom + GUTTER_PX - region.top) * (region.right - region.left), { top: text.bottom + GUTTER_PX }],
+      [(region.right - (text.left - GUTTER_PX)) * (region.bottom - region.top), { right: text.left - GUTTER_PX }],
+      [(region.bottom - (text.top - GUTTER_PX)) * (region.right - region.left), { bottom: text.top - GUTTER_PX }],
+    ];
+    cuts.sort((a, b) => a[0] - b[0]);
+    Object.assign(region, cuts[0][1]);
+  }
+  return region.right - region.left > 40 && region.bottom - region.top > 40 ? region : null;
+}
 
 interface Drag {
   pointerId: number;
@@ -34,25 +86,31 @@ function readViewport() {
  */
 export function LaptopControl() {
   const compact = useMediaQuery('(max-width: 767px)');
-  const [region, setRegion] = useState<Bounds | null>(null);
+  const [region, setRegion] = useState<Rect | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<Drag | null>(null);
   const elementRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let frame = 0;
+    let disposed = false;
     const measure = () => {
       frame = 0;
-      setRegion(interactionBounds(layoutFor(compact), readViewport()));
+      const opening = elementRef.current?.closest<HTMLElement>('.opening');
+      if (opening) setRegion(measureRegion(compact, opening));
     };
-    const onResize = () => {
-      if (!frame) frame = window.requestAnimationFrame(measure);
+    const schedule = () => {
+      if (!disposed && !frame) frame = window.requestAnimationFrame(measure);
     };
     measure();
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', schedule);
+    // The name and the lines settle once the web fonts arrive; measure them again then.
+    const fonts = 'fonts' in document ? document.fonts.ready : Promise.resolve();
+    fonts.then(schedule, schedule);
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(frame);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', schedule);
     };
   }, [compact]);
 
@@ -146,12 +204,7 @@ export function LaptopControl() {
   };
 
   const style: CSSProperties | undefined = region
-    ? {
-        left: `${(region.left * 100).toFixed(2)}%`,
-        top: `${(region.top * 100).toFixed(2)}vh`,
-        width: `${((region.right - region.left) * 100).toFixed(2)}%`,
-        height: `${((region.bottom - region.top) * 100).toFixed(2)}vh`,
-      }
+    ? { left: `${Math.round(region.left)}px`, top: `${Math.round(region.top)}px`, width: `${Math.round(region.right - region.left)}px`, height: `${Math.round(region.bottom - region.top)}px` }
     : undefined;
 
   return (
