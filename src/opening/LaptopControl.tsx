@@ -15,10 +15,15 @@ interface Rect {
   bottom: number;
 }
 
-function rectOf(element: Element | null, origin: DOMRect): Rect | null {
+/**
+ * The element's untransformed layout box inside the opening. The name and
+ * the lines are translated and scaled by the scroll handoff while the page
+ * is scrolled, so a bounding client rect taken during an offscreen resize
+ * would describe the animated box, not the resting one.
+ */
+function rectOf(element: HTMLElement | null): Rect | null {
   if (!element) return null;
-  const r = element.getBoundingClientRect();
-  return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
+  return { left: element.offsetLeft, top: element.offsetTop, right: element.offsetLeft + element.offsetWidth, bottom: element.offsetTop + element.offsetHeight };
 }
 
 function intersects(a: Rect, b: Rect): boolean {
@@ -26,17 +31,17 @@ function intersects(a: Rect, b: Rect): boolean {
 }
 
 /**
- * The region in pixels inside the opening: the mathematical envelope of
- * every pose, kept a gutter inside the viewport and below the fixed header,
- * and pushed off the measured name and identity lines so no letter ink is
- * ever under the region or its focus ring. The envelope is cut along the
+ * The region in pixels inside the opening (the offset parent of the name,
+ * the lines, and the region itself): the mathematical envelope of every
+ * pose, kept a gutter inside the viewport and below the fixed header, and
+ * pushed off the name and identity lines' resting layout boxes so no letter
+ * ink is ever under the region or its focus ring. The envelope is cut along the
  * edge that loses the least area: on desktop the name takes a strip off
  * the left, on phones the identity lines take a strip off the top.
  */
 function measureRegion(compact: boolean, opening: HTMLElement): Rect | null {
   const viewport = readViewport();
   const envelope = interactionBounds(layoutFor(compact), viewport);
-  const origin = opening.getBoundingClientRect();
   const headerHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 0;
   const region: Rect = {
     left: Math.max(GUTTER_PX, envelope.left * viewport.width),
@@ -44,7 +49,7 @@ function measureRegion(compact: boolean, opening: HTMLElement): Rect | null {
     right: Math.min(viewport.width - GUTTER_PX, envelope.right * viewport.width),
     bottom: Math.min(viewport.height - GUTTER_PX, envelope.bottom * viewport.height),
   };
-  for (const text of [rectOf(opening.querySelector('.opening__name'), origin), rectOf(opening.querySelector('.opening__identity'), origin)]) {
+  for (const text of [rectOf(opening.querySelector<HTMLElement>('.opening__name')), rectOf(opening.querySelector<HTMLElement>('.opening__identity'))]) {
     if (!text || !intersects(region, { left: text.left - GUTTER_PX, top: text.top - GUTTER_PX, right: text.right + GUTTER_PX, bottom: text.bottom + GUTTER_PX })) continue;
     const cuts: Array<[number, Partial<Rect>]> = [
       [(text.right + GUTTER_PX - region.left) * (region.bottom - region.top), { left: text.right + GUTTER_PX }],

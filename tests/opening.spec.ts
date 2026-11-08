@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { identity, nav, hackathonProjects } from '../src/content/site';
 import { ASSETS_MEASURE, DRAG_SWEEP, PITCH_RANGE, YAW_STEP } from '../src/scene/laptop';
 import { TERMINAL_INTERVAL_MS } from '../src/scene/terminalSpec';
@@ -170,16 +170,9 @@ test.describe('opening', () => {
     await expect(fallback.locator('g[data-artwork="lid"]')).toHaveCount(0);
   });
 
-  test('the laptop region is a focusable surface over the object with a visible hint, clear of the header and the name', async ({ page }, testInfo) => {
-    await gotoAndSettle(page, '/?intro=skip');
-    await waitForRenderState(page, SETTLED_RENDER_STATES);
+  /** The region keeps a gutter from the header, the viewport edges, the name, and the identity lines, and still spans most of the object. */
+  async function expectRegionClear(page: Page, project: string) {
     const control = page.getByTestId('laptop-control');
-    await expect(control).toHaveAttribute('role', 'application');
-    await expect(control).toHaveAccessibleName(/laptop/i);
-    await expect(control).toHaveAccessibleDescription(/Drag to rotate/);
-    await expect(page.getByTestId('laptop-hint')).toBeVisible();
-    await expect(page.getByTestId('laptop-hint')).toHaveText(/Drag to rotate/);
-    await expect(page.getByTestId('view-control')).toHaveCount(0);
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
     const box = await requireBox(control);
     const name = await requireBox(page.locator('h1#name'));
@@ -191,14 +184,8 @@ test.describe('opening', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - 8);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 8);
     // Most of the object stays draggable: the region is still a substantial part of the viewport.
-    expect(box.width / viewport.width).toBeGreaterThan(testInfo.project.name === 'desktop' ? 0.4 : 0.6);
+    expect(box.width / viewport.width).toBeGreaterThan(project === 'desktop' ? 0.4 : 0.6);
     expect(box.height / viewport.height).toBeGreaterThan(0.2);
-    // The header stays on top of the region, so every nav link is still the element under the pointer.
-    for (const link of await page.locator('header[data-testid="site-header"] nav a').all()) {
-      const r = await requireBox(link);
-      const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? '', [r.x + r.width / 2, r.y + r.height / 2]);
-      expect(hit, `nav link at ${Math.round(r.x)},${Math.round(r.y)} is reachable`).toBe('A');
-    }
     // The region never touches the name or the identity lines, with a gutter for the focus ring.
     for (const [label, text] of [
       ['name', name],
@@ -208,7 +195,42 @@ test.describe('opening', () => {
       const gapY = Math.max(box.y - (text.y + text.height), text.y - (box.y + box.height));
       expect(Math.max(gapX, gapY), `clearance between the region and the ${label}`).toBeGreaterThanOrEqual(8);
     }
+    return box;
+  }
+
+  test('the laptop region is a focusable surface over the object with a visible hint, clear of the header and the name', async ({ page }, testInfo) => {
+    await gotoAndSettle(page, '/?intro=skip');
+    await waitForRenderState(page, SETTLED_RENDER_STATES);
+    const control = page.getByTestId('laptop-control');
+    await expect(control).toHaveAttribute('role', 'application');
+    await expect(control).toHaveAccessibleName(/laptop/i);
+    await expect(control).toHaveAccessibleDescription(/Drag to rotate/);
+    await expect(page.getByTestId('laptop-hint')).toBeVisible();
+    await expect(page.getByTestId('laptop-hint')).toHaveText(/Drag to rotate/);
+    await expect(page.getByTestId('view-control')).toHaveCount(0);
+    await expectRegionClear(page, testInfo.project.name);
+    // The header stays on top of the region, so every nav link is still the element under the pointer.
+    for (const link of await page.locator('header[data-testid="site-header"] nav a').all()) {
+      const r = await requireBox(link);
+      const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? '', [r.x + r.width / 2, r.y + r.height / 2]);
+      expect(hit, `nav link at ${Math.round(r.x)},${Math.round(r.y)} is reachable`).toBe('A');
+    }
     expect(await control.evaluate((el) => getComputedStyle(el).touchAction)).toMatch(/pan-y/);
+  });
+
+  test('desktop: the region measured during an offscreen resize still clears the name once the reader returns', async ({ page }, testInfo) => {
+    skipUnlessProject(testInfo, 'desktop');
+    await gotoAndSettle(page, '/?intro=skip');
+    await waitForRenderState(page, SETTLED_RENDER_STATES);
+    // Scrolled past the handoff the name is transformed away; a resize there must measure its resting box, not the animated one.
+    await scrollTo(page, 1800);
+    await page.waitForTimeout(300);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.waitForTimeout(400);
+    await scrollTo(page, 0);
+    await page.waitForTimeout(400);
+    await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'rest');
+    await expectRegionClear(page, 'desktop');
   });
 
   test('desktop: a mouse drag turns the laptop continuously past a full turn, tilts within bounds, and keys step and reset it', async ({ page }, testInfo) => {
