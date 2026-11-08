@@ -64,8 +64,12 @@ Every action in the workflow is pinned to a release commit SHA with the version 
 - Returning visits in the same session, direct section links such as `/#hackathons`, and `prefers-reduced-motion` bypass the intro.
 - Native document scrolling drives everything: the opening handoff, the arrivals, and the chapter takeovers are functions of the scroll position, so they play forward on the way down and in reverse on the way back up.
   There is no scroll hijacking, no scroll snapping, and no dead scroll interval; the only pinned elements are the opening during its short handoff and the OpenCraft media during the Hackathons-to-Experience cover on desktop.
-- `src/lib/reveal.ts` writes `--reveal` on every `[data-reveal]` element as its top edge travels into the reading zone, and `--takeover` on every `[data-takeover]` chapter (with `--covered` on the chapter beneath) as its surface rises.
+- `src/lib/reveal.ts` writes `--reveal` on every `[data-reveal]` element as its top edge travels into the reading zone, `--takeover` on every `[data-takeover]` chapter (with `--covered` on the chapter beneath) as its surface rises, and `--progress` on every `[data-progress]` element as the reader passes the reading line through it.
   The stylesheets read those variables with the settled value as fallback, so content is in place before the tracker runs, and only media planes recede: prose, awards, controls, and links stay fully opaque while they can be read.
+- In each hackathon spread the award arrives as one movement with its media: the hairline above the award draws from the text side toward the opening picture while the exact award titles settle a few pixels into their baseline, settling before the summary reaches the reading zone.
+- Each Experience role is a reading position: a thin track beside the sticky employer rail fills through the role as the reader passes the reading line, and the next role's track stays empty until that role enters the reading zone.
+  On phones the track is a compact in-flow mark on each role's own rule that draws as the role arrives, not a second sticky bar.
+  The employer, role, and dates stay present and readable throughout, and reduced motion shows every marker static and full.
 - Pointer movement over the opening turns the laptop by a few degrees, which sweeps the reflections across the deck and lid, and settles when the pointer leaves; the object never follows the cursor across the page.
   Touch devices get the same reveal and scroll transition without the pointer response.
 - The scene renders on demand: one frame per scroll, pointer, rotation, or preference change, plus frames while a drag is in progress or a value is still easing and one per terminal state change, and none once everything has settled, the opening is covered, or the document is hidden.
@@ -83,7 +87,7 @@ Every action in the workflow is pinned to a release commit SHA with the version 
   Its field and type switch together the moment the zone changes, with no colour transition, so the links never pass through an unreadable intermediate palette; only their dimming and underline ease.
 - Reduced motion keeps every chapter and control, unpins the opening, shows the complete laptop at rest with the terminal holding one readable state, applies every drag and key press to the object immediately without easing, removes every arrival, takeover, and hold, and switches states immediately; the tracker follows a live change of the preference in both directions without a reload.
 - The opening is at least one full viewport, measured as `100lvh` with a floor for short screens, so no part of the Hackathons chapter shows at rest; when phone browser chrome collapses, the newly visible band is the opening's own margin.
-- Section links stop below the fixed header.
+- Chapter links land on the bottom edge of the solid header, so the arriving chapter meets it as one continuous surface with no strip of the previous one showing through; project headings, Contact, and the sticky rails stop a little further down.
 
 Query parameters used by the test suite: `?intro=skip`, `?intro=play`, `?webgl=off`, `?scene=stall`, `?scene=fail`, `?scene=chunk-fail`.
 

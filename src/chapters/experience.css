@@ -23,9 +23,11 @@
 /* Article: rail (a third) beside the field (two thirds), like a narrow strip
    beside an expansive text field. */
 .experience__article {
+  --rail-gap: clamp(32px, 4.5vw, 64px);
+  position: relative;
   display: grid;
   grid-template-columns: minmax(200px, 4fr) minmax(0, 8fr);
-  column-gap: clamp(32px, 4.5vw, 64px);
+  column-gap: var(--rail-gap);
   align-items: start;
   padding-top: 40px;
   border-top: 1px solid var(--rule);
@@ -36,7 +38,37 @@
 
 /* Rail: the employer heading stacked large, with the matching facts beneath. */
 .experience__rail {
+  position: relative;
   min-width: 0;
+}
+
+/* The reading position. A thin track stands in the gap between the rail and
+   the field, the height of the rail, and travels with it while it is stuck;
+   its ink fill descends through the role as the reader passes the reading
+   line (--progress on the article, 0 to 1), so the marker that is filling is
+   the role being read and the next role's track stays empty until that role
+   enters the reading zone. The settled value is the fallback, so the track
+   shows full before the tracker runs and under reduced motion. */
+.experience__track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--rail-gap) / -2 - 1px);
+  width: 2px;
+  background: var(--rule);
+  pointer-events: none;
+}
+.experience__track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  transform-origin: top center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .experience__track::after {
+    transform: scaleY(var(--progress, 1));
+  }
 }
 .experience__facts {
   margin-top: 32px;
@@ -327,6 +359,25 @@
   .experience__field,
   .experience__header {
     display: contents;
+  }
+  /* The reading position becomes a compact in-flow mark on the role's own
+     rule: a short ink segment at the heading that draws as the role arrives,
+     on the takeover for the first role and on its own reveal for the others. */
+  .experience__track {
+    top: -1px;
+    right: auto;
+    bottom: auto;
+    left: 0;
+    width: 48px;
+    height: 2px;
+  }
+  .experience__track::after {
+    transform-origin: left center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .experience__track::after {
+      transform: scaleX(var(--reveal, var(--takeover, 1)));
+    }
   }
   .experience__article .project__title {
     order: 1;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REVEAL_SPAN, TAKEOVER_SPAN, easeOut, progressFor, revealState } from './reveal';
+import { READING_LINE, REVEAL_SPAN, TAKEOVER_SPAN, easeOut, progressFor, readingProgress, revealState } from './reveal';
 
 describe('reveal progress', () => {
   it('is 0 while the top edge is at or below the bottom of the viewport', () => {
@@ -33,6 +33,32 @@ describe('reveal progress', () => {
     expect(easeOut(0.5)).toBeCloseTo(0.75, 6);
     expect(easeOut(-1)).toBe(0);
     expect(easeOut(2)).toBe(1);
+  });
+
+  it('measures reading position from the line where arrivals settle', () => {
+    expect(READING_LINE).toBeCloseTo(1 - REVEAL_SPAN, 6);
+    const line = 900 * READING_LINE;
+    // Nothing is read until the top edge reaches the line, wherever it is below.
+    expect(readingProgress(line, 2000, 900)).toBe(0);
+    expect(readingProgress(900, 2000, 900)).toBe(0);
+    expect(readingProgress(5000, 2000, 900)).toBe(0);
+    // Half the element above the line is half read; the whole of it above is done, and stays done.
+    expect(readingProgress(line - 1000, 2000, 900)).toBeCloseTo(0.5, 6);
+    expect(readingProgress(line - 2000, 2000, 900)).toBe(1);
+    expect(readingProgress(-9000, 2000, 900)).toBe(1);
+  });
+
+  it('reads position linearly, so the fill is the scroll and reverses with it', () => {
+    const line = 900 * READING_LINE;
+    const quarter = readingProgress(line - 500, 2000, 900);
+    const threeQuarters = readingProgress(line - 1500, 2000, 900);
+    expect(quarter).toBeCloseTo(0.25, 6);
+    expect(threeQuarters).toBeCloseTo(0.75, 6);
+    const down = [0, 500, 1000, 1500, 2000].map((read) => readingProgress(line - read, 2000, 900));
+    const up = [2000, 1500, 1000, 500, 0].map((read) => readingProgress(line - read, 2000, 900));
+    expect(up).toEqual([...down].reverse());
+    // A degenerate height never divides by zero.
+    expect(readingProgress(line - 1, 0, 900)).toBe(1);
   });
 
   it('names the three states for the tests and the stylesheet', () => {

@@ -4,7 +4,9 @@
  * Every element with data-reveal gets a --reveal custom property from 0 to 1
  * as its top edge travels from the bottom of the viewport into the reading
  * zone; every chapter with data-takeover gets --takeover on itself and writes
- * --covered on the element it rises over. The values are pure functions of
+ * --covered on the element it rises over; every element with data-progress
+ * gets --progress from 0 to 1 as it passes the reading line, the position of
+ * the reader within it. The values are pure functions of
  * the scroll position, so the motion plays forward on the way down and in
  * reverse on the way back up, and nothing is ever left hidden. The CSS reads
  * the variables with the settled value as fallback, so an element shows in
@@ -17,6 +19,12 @@
 export const REVEAL_SPAN = 0.42;
 /** The takeover runs while the chapter's top edge travels this fraction of the viewport. */
 export const TAKEOVER_SPAN = 0.7;
+/**
+ * The reading line, as a fraction of the viewport height from the top: where
+ * an arriving element has settled, so the line at which a role enters the
+ * reading zone and the reader's position within it starts to be measured.
+ */
+export const READING_LINE = 1 - REVEAL_SPAN;
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
 
@@ -40,6 +48,17 @@ export function progressFor(top: number, viewport: number, span: number): number
   return clamp01((viewport - top) / distance);
 }
 
+/**
+ * How far the reader is through an element `height` tall whose top edge is
+ * `top` pixels from the top of a `viewport`-tall window: 0 until the top edge
+ * reaches the reading line, 1 once the bottom edge has passed it, linear in
+ * between. Unlike the arrival it is not eased, because it reads as position.
+ */
+export function readingProgress(top: number, height: number, viewport: number): number {
+  const line = viewport * READING_LINE;
+  return clamp01((line - top) / Math.max(1, height));
+}
+
 export type RevealState = 'pending' | 'arriving' | 'settled';
 
 export function revealState(progress: number): RevealState {
@@ -54,10 +73,13 @@ function readSpan(element: HTMLElement, fallback: number): number {
 export function installRevealTracker(): () => void {
   const reveals = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
   const takeovers = Array.from(document.querySelectorAll<HTMLElement>('[data-takeover]'));
-  if (reveals.length === 0 && takeovers.length === 0) return () => undefined;
+  const progresses = Array.from(document.querySelectorAll<HTMLElement>('[data-progress]'));
+  if (reveals.length === 0 && takeovers.length === 0 && progresses.length === 0) return () => undefined;
 
   const reduced = window.matchMedia(REDUCED);
   const written = new Map<HTMLElement, number>();
+  // A role article is both revealed and read, so its two values are tracked apart.
+  const read = new Map<HTMLElement, number>();
   let enabled = false;
   let disposed = false;
   let frame = 0;
@@ -82,6 +104,14 @@ export function installRevealTracker(): () => void {
       const previous = chapter.previousElementSibling;
       if (previous instanceof HTMLElement) previous.style.setProperty('--covered', eased.toFixed(3));
     }
+    for (const element of progresses) {
+      const rect = element.getBoundingClientRect();
+      const progress = readingProgress(rect.top, rect.height, vh);
+      const last = read.get(element);
+      if (last !== undefined && Math.abs(last - progress) < 0.0015) continue;
+      read.set(element, progress);
+      element.style.setProperty('--progress', progress.toFixed(3));
+    }
   };
   const schedule = () => {
     if (enabled && frame === 0) frame = window.requestAnimationFrame(update);
@@ -100,7 +130,9 @@ export function installRevealTracker(): () => void {
       const previous = chapter.previousElementSibling;
       if (previous instanceof HTMLElement) previous.style.removeProperty('--covered');
     }
+    for (const element of progresses) element.style.removeProperty('--progress');
     written.clear();
+    read.clear();
   };
 
   const enable = () => {

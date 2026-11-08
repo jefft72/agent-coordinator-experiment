@@ -20,8 +20,12 @@ const FIGURES_BESIDE: Partial<Record<ProjectId, string>> = { judi: 'claims' };
  * 02 / Experience: the light surface takes over from the forest with the
  * title and the first role arriving together, then two long-form articles.
  * Each article is a narrow employer rail (sticky on desktop) beside a wide
- * reading field that carries the engineering scope. On phones the rail and
- * field collapse into one column with the facts condensed beside the lead.
+ * reading field that carries the engineering scope. The rail is also the
+ * reading position: a thin track beside it fills through the role as the
+ * reader passes the reading line, written as --progress on the article by
+ * the reveal tracker. On phones the rail and field collapse into one column
+ * with the facts condensed beside the lead, and the track becomes a compact
+ * in-flow mark at each role heading rather than a second sticky bar.
  */
 export function Experience() {
   return (
@@ -87,9 +91,11 @@ function ExperienceArticle({ project, entry, diagram, first }: ExperienceArticle
       className={className}
       data-testid={`project-${project.id}`}
       data-reveal={first ? undefined : ''}
+      data-progress=""
       aria-labelledby={`project-title-${project.id}`}
     >
       <div className="experience__rail">
+        <div className="experience__track" data-testid={`track-${project.id}`} aria-hidden="true" />
         <h3 className={`project__title ${motion}`} style={railStyle} id={`project-title-${project.id}`}>
           {project.name}
         </h3>

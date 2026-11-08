@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 import { test, expect, type Page } from '@playwright/test';
-import { chapters, education, experience, hackathonProjects, identity, nav, projectById, projects, skills } from '../src/content/site';
+import { chapters, education, experience, experienceProjects, hackathonProjects, identity, nav, projectById, projects, skills } from '../src/content/site';
 import type { Project } from '../src/content/types';
-import { REVEAL_SPAN } from '../src/lib/reveal';
+import { READING_LINE, REVEAL_SPAN } from '../src/lib/reveal';
 import {
   FORBIDDEN_TEXT,
   article,
@@ -657,6 +657,122 @@ test.describe('chapters', () => {
     expect(contrastRatio(ink.text, ink.surface), `${ink.text} on ${ink.surface}`).toBeGreaterThanOrEqual(7);
   });
 
+  test('the employer rail reads the position in the current role and hands over as the next role enters the reading zone', async ({ page }, testInfo) => {
+    const vh = page.viewportSize()?.height ?? 0;
+    const line = vh * READING_LINE;
+    const readRoles = () =>
+      page.evaluate(() => {
+        const scale = (transform: string, axis: 'x' | 'y') => {
+          if (transform === 'none') return 1;
+          const match = transform.match(/^matrix\(([-\d.e]+), [-\d.e]+, [-\d.e]+, ([-\d.e]+),/);
+          return match ? Number(axis === 'x' ? match[1] : match[2]) : Number.NaN;
+        };
+        return ['judi', 'rtx'].map((id) => {
+          const role = document.querySelector<HTMLElement>(`article[data-testid="project-${id}"]`)!;
+          const track = role.querySelector<HTMLElement>('.experience__track')!;
+          const rail = role.querySelector<HTMLElement>('.experience__rail')!;
+          const field = role.querySelector<HTMLElement>('.experience__field')!;
+          const fill = getComputedStyle(track, '::after').transform;
+          return {
+            id,
+            top: role.getBoundingClientRect().top,
+            bottom: role.getBoundingClientRect().bottom,
+            progress: Number(role.style.getPropertyValue('--progress')),
+            fillY: scale(fill, 'y'),
+            fillX: scale(fill, 'x'),
+            track: track.getBoundingClientRect().toJSON() as DOMRect,
+            rail: rail.getBoundingClientRect().toJSON() as DOMRect,
+            field: field.getBoundingClientRect().toJSON() as DOMRect,
+            railPosition: getComputedStyle(rail).position,
+            trackPosition: getComputedStyle(track).position,
+            title: role.querySelector('h3.project__title')!.textContent,
+            facts: Array.from(role.querySelectorAll('.experience__fact dd'), (dd) => Number(getComputedStyle(dd).opacity)),
+          };
+        });
+      });
+    // Scrolls so the element's top edge sits `viewportTop` pixels from the top of the viewport.
+    const placeTop = async (selector: string, viewportTop: number) => {
+      await page.evaluate(
+        ({ selector, viewportTop }) => {
+          const top = document.querySelector(selector)!.getBoundingClientRect().top + window.scrollY;
+          window.scrollTo({ top: Math.round(top - viewportTop), behavior: 'instant' });
+        },
+        { selector, viewportTop },
+      );
+      await page.waitForTimeout(150);
+    };
+    await expect(page.locator('article[data-progress]')).toHaveCount(experienceProjects.length);
+
+    // Judi's top at the reading line: nothing of it is read yet, and the role beneath is untouched.
+    await placeTop('[data-testid="project-judi"]', line);
+    let [judi, rtx] = await readRoles();
+    expect(judi.progress).toBeLessThanOrEqual(0.01);
+    expect(rtx.progress).toBe(0);
+    // The employer, role, and dates are present and fully readable throughout.
+    expect(judi.title).toBe(projectById.judi.name);
+    expect(judi.facts.length).toBeGreaterThan(0);
+    for (const opacity of judi.facts) expect(opacity).toBe(1);
+
+    // Half the role above the line: the fill reads half, as a linear function of the scroll.
+    const half = (judi.bottom - judi.top) / 2;
+    await placeTop('[data-testid="project-judi"]', line - half);
+    [judi, rtx] = await readRoles();
+    expect(judi.progress).toBeGreaterThan(0.45);
+    expect(judi.progress).toBeLessThan(0.55);
+    expect(rtx.progress).toBe(0);
+    const midway = judi.progress;
+    if (testInfo.project.name === 'desktop') {
+      // The track stands beside the stuck rail, in the gap before the field, the height of the rail.
+      expect(judi.railPosition).toBe('sticky');
+      expect(judi.fillY).toBeCloseTo(midway, 2);
+      expect(judi.track.x).toBeGreaterThanOrEqual(judi.rail.x + judi.rail.width);
+      expect(judi.track.x + judi.track.width).toBeLessThanOrEqual(judi.field.x);
+      expect(judi.track.width).toBeLessThanOrEqual(2);
+      expect(Math.abs(judi.track.y - judi.rail.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(judi.track.height - judi.rail.height)).toBeLessThanOrEqual(1);
+      expect(rtx.fillY).toBe(0);
+    } else {
+      // On phones the mark is in flow on the role's own rule, not a second sticky bar.
+      expect(judi.railPosition).not.toBe('sticky');
+      expect(judi.trackPosition).toBe('absolute');
+      expect(Math.abs(judi.track.y - judi.top)).toBeLessThanOrEqual(2);
+      expect(judi.track.height).toBeLessThanOrEqual(2);
+      expect(judi.track.width).toBeLessThanOrEqual(64);
+      // The first role's mark drew with the chapter takeover, which has settled; the next role's is still pending.
+      expect(judi.fillX).toBe(1);
+      expect(rtx.fillX).toBe(0);
+    }
+
+    // The next role at the reading line: the first is read through, the second begins; the handover is in order.
+    await placeTop('[data-testid="project-rtx"]', line);
+    [judi, rtx] = await readRoles();
+    expect(judi.progress).toBe(1);
+    expect(rtx.progress).toBeLessThanOrEqual(0.01);
+    if (testInfo.project.name === 'mobile') expect(rtx.fillX).toBe(1);
+    await placeTop('[data-testid="project-rtx"]', line - 300);
+    [judi, rtx] = await readRoles();
+    expect(rtx.progress).toBeGreaterThan(0);
+    expect(rtx.progress).toBeLessThan(1);
+    expect(rtx.title).toBe(projectById.rtx.name);
+
+    // Back to the earlier position: the same reading, so the fill reverses with the scroll.
+    await placeTop('[data-testid="project-judi"]', line - half);
+    [judi] = await readRoles();
+    expect(judi.progress).toBeCloseTo(midway, 2);
+
+    // Reduced motion: static full markers, no inline position, and the same words.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForTimeout(150);
+    const still = await readRoles();
+    for (const role of still) {
+      expect(role.progress, `${role.id} carries no inline --progress under reduced motion`).toBe(0);
+      expect(role.fillY).toBe(1);
+      expect(role.fillX).toBe(1);
+      for (const opacity of role.facts) expect(opacity).toBe(1);
+    }
+    await expect(page.locator('[style*="--progress"]')).toHaveCount(0);
+  });
+
   test('ventures tells Diffex typographically and UPlate through its real screenshots', async ({ page }) => {
     const diffex = article(page, 'diffex');
     await expect(diffex).toContainText('$50,000 in compute awarded through the Daytona Grid Startup Initiative');
@@ -844,8 +960,8 @@ test.describe('chapters', () => {
     for (const id of CHAPTER_IDS) await expect(page.locator(`#${id}`)).toHaveCount(1);
     // Nothing arrives or recedes: every chapter shows complete and in place at once.
     const moved = await page.evaluate(() =>
-      Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-takeover], .spread__head, .recedes, .plane, .arrive'))
-        .filter((el) => el.style.getPropertyValue('--reveal') || el.style.getPropertyValue('--takeover') || el.dataset.revealState || getComputedStyle(el).opacity !== '1')
+      Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-takeover], [data-progress], .spread__head, .recedes, .plane, .arrive'))
+        .filter((el) => el.style.getPropertyValue('--reveal') || el.style.getPropertyValue('--takeover') || el.style.getPropertyValue('--progress') || el.dataset.revealState || getComputedStyle(el).opacity !== '1')
         .map((el) => el.className.toString()),
     );
     expect(moved).toEqual([]);
