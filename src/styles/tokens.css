@@ -40,7 +40,11 @@
 
   --gutter: 32px;
   --max-width: 1600px;
-  /* Anchor targets stop below the fixed header. */
+  /* The fixed header occupies this height as one solid field; chapter anchors
+     land exactly on its bottom edge so the incoming surface meets it with no
+     exposed strip of the previous one. */
+  --header-height: 84px;
+  /* Project headings, Contact, and the sticky rails stop a little further down. */
   --header-clearance: 86px;
 
   /* Name: real glyph height, not a transform. */
@@ -80,6 +84,7 @@ html[data-zone='about'] {
 @media (max-width: 767px) {
   :root {
     --gutter: 20px;
+    --header-height: 66px;
     --header-clearance: 70px;
     --body-size: 16px;
     --small-size: 13px;
@@ -91,6 +96,7 @@ html[data-zone='about'] {
    anchors must stop further down. Kept beside the header rule in opening.css. */
 @media (max-width: 479px) {
   :root {
+    --header-height: 78px;
     --header-clearance: 80px;
   }
 }

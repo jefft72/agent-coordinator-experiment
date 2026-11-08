@@ -25,16 +25,16 @@ export function installZoneTracker(): () => void {
     if (root.dataset.chapter !== chapter) root.dataset.chapter = chapter;
   };
 
-  const clearance = () => {
-    const value = getComputedStyle(root).getPropertyValue('--header-clearance').trim();
+  const headerHeight = () => {
+    const value = getComputedStyle(root).getPropertyValue('--header-height').trim();
     const parsed = Number.parseFloat(value);
-    return Number.isFinite(parsed) ? parsed : 86;
+    return Number.isFinite(parsed) ? parsed : 84;
   };
 
   const connect = () => {
     observer?.disconnect();
     intersecting.clear();
-    const line = clearance();
+    const line = headerHeight();
     const below = Math.max(0, (window.innerHeight || 0) - line - 1);
     observer = new IntersectionObserver(
       (entries) => {

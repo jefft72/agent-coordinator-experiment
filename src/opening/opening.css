@@ -1,7 +1,9 @@
 /* Header: small functional navigation, fixed, no containers. The field colour
-   runs solid behind the text line and fades out just below it, so content
-   scrolling underneath stays legible without a visible bar. The colour follows
-   the zone under the header, so it reads as part of each chapter's surface.
+   runs solid through the header's whole height, and chapter anchors land on
+   its bottom edge, so an arriving chapter meets the header as one continuous
+   surface with no strip of the previous one showing through. The colour
+   follows the zone under the header, so it reads as part of each chapter's
+   surface rather than as a bar.
    The palette is never transitioned: field and type switch together on the
    zone change, because easing ink-on-paper into paper-on-forest passes
    through grey on grey. Only the links' dimming and underline ease. */
@@ -15,11 +17,9 @@
   align-items: flex-start;
   justify-content: space-between;
   padding: 24px var(--gutter) 0;
-  height: 84px;
+  height: var(--header-height);
   color: var(--zone-paper);
   background-color: var(--zone-field);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 62px, transparent 84px);
-  mask-image: linear-gradient(to bottom, #000 0, #000 62px, transparent 84px);
   pointer-events: none;
 }
 .site-header > * {
@@ -191,9 +191,6 @@
 @media (max-width: 767px) {
   .site-header {
     padding-top: 16px;
-    height: 66px;
-    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 54px, transparent 66px);
-    mask-image: linear-gradient(to bottom, #000 0, #000 54px, transparent 66px);
   }
   .site-nav__list {
     gap: 14px;
@@ -235,10 +232,7 @@
    to two short rows inside a slightly taller header. */
 @media (max-width: 479px) {
   .site-header {
-    height: 78px;
     padding-top: 12px;
-    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 64px, transparent 78px);
-    mask-image: linear-gradient(to bottom, #000 0, #000 64px, transparent 78px);
   }
   .site-nav__list {
     flex-wrap: wrap;

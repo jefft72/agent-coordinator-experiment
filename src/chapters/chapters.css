@@ -8,7 +8,10 @@
   z-index: 1;
   background: var(--field);
   color: var(--paper);
-  scroll-margin-top: var(--header-clearance);
+  /* Chapter links land on the header's bottom edge: the surface continues
+     straight up under the solid header, and the label row keeps its room in
+     the entry padding. Project headings use the slightly larger clearance. */
+  scroll-margin-top: var(--header-height);
   /* Arriving titles and media are translated sideways before they settle;
      clip keeps that out of the document's scroll width without creating a
      scroll container, so the sticky employer rail still works. */

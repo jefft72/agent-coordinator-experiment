@@ -99,6 +99,35 @@ async function expectProjectOnPage(page: Page, project: Project) {
     .toEqual([]);
 }
 
+/**
+ * Asserts a settled chapter landing shows one continuous field under the
+ * navigation: the header is a solid field (no mask) in the arriving chapter's
+ * colour, the chapter's top edge meets the header's bottom edge, and the
+ * chapter label sits fully below it.
+ */
+async function expectSolidLanding(page: Page, id: string) {
+  await waitForScrollIdle(page);
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.zone), { message: `zone at #${id}` }).toBe(id);
+  const seam = await page.evaluate((id) => {
+    const header = document.querySelector('header[data-testid="site-header"]') as HTMLElement;
+    const section = document.getElementById(id) as HTMLElement;
+    const label = section.querySelector(`[data-testid="chapter-label-${id}"]`) as HTMLElement;
+    const headerStyle = getComputedStyle(header);
+    return {
+      headerBottom: header.getBoundingClientRect().bottom,
+      chapterTop: section.getBoundingClientRect().top,
+      labelTop: label.getBoundingClientRect().top,
+      mask: headerStyle.maskImage,
+      headerField: headerStyle.backgroundColor,
+      chapterField: getComputedStyle(section).backgroundColor,
+    };
+  }, id);
+  expect(seam.mask, 'the header field runs solid through its full height').toBe('none');
+  expect(Math.abs(seam.chapterTop - seam.headerBottom), `#${id} top ${seam.chapterTop} meets the header edge ${seam.headerBottom}`).toBeLessThanOrEqual(1);
+  expect(seam.headerField, 'the header has taken the arriving chapter\'s field').toBe(seam.chapterField);
+  expect(seam.labelTop, 'the chapter label is fully below the header').toBeGreaterThanOrEqual(seam.headerBottom + 8);
+}
+
 test.describe('chapters', () => {
   test.beforeEach(async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop', 'mobile');
@@ -672,6 +701,26 @@ test.describe('chapters', () => {
     }
   });
 
+  test('chapter links land on a solid header edge with no strip of the previous surface', async ({ page }) => {
+    // Reproduces the settled nav-click defect: the previous laptop or OpenCraft image showed in a strip
+    // under the navigation because the header faded out above the chapter's landing line.
+    for (const target of ['hackathons', 'experience']) {
+      await waitForScrollIdle(page);
+      await page.locator(`header[data-testid="site-header"] a[href="#${target}"]`).click();
+      await expectSolidLanding(page, target);
+      // The same destination reached as a direct hash, the way a shared link or the address bar arrives.
+      await page.evaluate(() => {
+        window.location.hash = '';
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+      await waitForScrollIdle(page);
+      await page.evaluate((id) => {
+        window.location.hash = `#${id}`;
+      }, target);
+      await expectSolidLanding(page, target);
+    }
+  });
+
   test('activating a header link from the keyboard lands the heading below the header', async ({ page }) => {
     await page.locator('header[data-testid="site-header"] a[href="#ventures"]').focus();
     await page.keyboard.press('Enter');
@@ -788,6 +837,14 @@ test.describe('cold chapter links', () => {
       await expect(article(page, project)).toBeVisible();
     }
   });
+
+  for (const target of ['hackathons', 'experience']) {
+    test(`a fresh visit to /#${target} lands on a solid header edge`, async ({ page }) => {
+      await gotoAndSettle(page, `/#${target}`);
+      await expectAnchorPlaced(page, target);
+      await expectSolidLanding(page, target);
+    });
+  }
 
   test('a fresh visit under reduced motion lands on the heading without smooth scrolling', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
