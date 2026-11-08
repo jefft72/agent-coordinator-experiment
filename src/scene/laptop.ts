@@ -3,8 +3,8 @@
  * Pro (2021, M1 Pro era) with its terminal facing the viewer and a
  * sticker-covered lid behind. Everything here is deterministic plain math
  * shared by the WebGL scene, the SVG poster, and the unit tests: the body's
- * dimensions, the keyboard layout, the hinge hierarchy, the rest and
- * sticker-facing poses, and the camera projection.
+ * dimensions, the keyboard layout, the hinge hierarchy, the rest pose and
+ * the reader's own rotation of it, and the camera projection.
  *
  * Units are 100 mm. The laptop's own frame has x to the right across the
  * keyboard, y up, and z toward the front edge, with the origin at the centre
@@ -184,14 +184,6 @@ export interface Layout {
   scale: number;
   /** Rest orientation in degrees (pitch, yaw, roll): a front three-quarter view looking down at the deck. */
   rest: Vec3;
-  /** The sticker-facing orientation at the end of the orbit, and its extra lift. */
-  stickers: Vec3;
-  stickersLift: number;
-  /** Sideways travel at the far end of the orbit, so the turned machine stays centred in its region. */
-  stickersShift: number;
-  /** Sideways travel and shrink at the middle of the orbit, where the swung-out lid would otherwise reach the viewport's edge. */
-  orbitSwing: number;
-  orbitShrink: number;
   foldPitch: number;
   foldYaw: number;
   foldTravel: Vec2;
@@ -206,11 +198,6 @@ export const DESKTOP: Layout = {
   shortShift: 0,
   scale: 0.86,
   rest: [21, -32, 0],
-  stickers: [9, 149, 0],
-  stickersLift: 0.1,
-  stickersShift: 0.35,
-  orbitSwing: -0.8,
-  orbitShrink: 0.05,
   foldPitch: -4,
   foldYaw: 18,
   foldTravel: [1.0, 1.2],
@@ -225,11 +212,6 @@ export const COMPACT: Layout = {
   shortShift: 0.0004,
   scale: 0.56,
   rest: [20, -28, 0],
-  stickers: [9, 151, 0],
-  stickersLift: 0.08,
-  stickersShift: 0.3,
-  orbitSwing: -0.12,
-  orbitShrink: 0.16,
   foldPitch: -4,
   foldYaw: 14,
   foldTravel: [0.8, 1.0],
@@ -255,8 +237,37 @@ export function layoutFor(compact: boolean): Layout {
   return compact ? COMPACT : DESKTOP;
 }
 
-/** The orbit between the two views: long enough to read as deliberate, short enough to never feel like a spin. */
-export const VIEW_ORBIT_MS = 950;
+/**
+ * Direct rotation. The reader's yaw is unbounded and accumulates from
+ * pointer deltas: one sweep across the interaction region turns DRAG_SWEEP
+ * degrees, and the arrow keys turn YAW_STEP at a time. Pitch is a restrained
+ * tilt about the accepted rest pitch, so the deck never inverts and the
+ * unfinished underside never shows; PITCH_RANGE bounds it either way.
+ */
+export const DRAG_SWEEP = 210;
+export const YAW_STEP = 15;
+export const PITCH_RANGE = 12;
+export const PITCH_STEP = 3;
+
+export function clampPitch(pitch: number): number {
+  return pitch < -PITCH_RANGE ? -PITCH_RANGE : pitch > PITCH_RANGE ? PITCH_RANGE : pitch;
+}
+
+/** The yaw nearest to `yaw` that shows the front again: Home eases the short way round rather than unwinding every turn. */
+export function nearestFront(yaw: number): number {
+  const turns = Math.round(yaw / 360);
+  return turns === 0 ? 0 : turns * 360;
+}
+
+/**
+ * How far the turned machine follows the rest silhouette's centre: 0 would
+ * spin it about the deck's centre and let the lid swing across the region,
+ * 1 would hold the silhouette still and slide the machine under it. Half
+ * way reads as a turntable that stays put. The scale only gives way once a
+ * wider intermediate pose exceeds the rest silhouette by FRAMING_SLACK.
+ */
+export const FRAMING_FOLLOW = 0.5;
+export const FRAMING_SLACK = 0.06;
 
 /** User Timing measure of the scene's one-time asset build (geometry, atlases, first terminal frame); the browser tests bound it. */
 export const ASSETS_MEASURE = 'jt:laptop-assets';
@@ -266,8 +277,10 @@ export interface PoseParams {
   reveal: number;
   /** 0 = rest, 1 = turned and carried away as the first chapter covers the opening. */
   fold: number;
-  /** 0 = screen facing the viewer, 1 = stickers facing the viewer. */
-  view: number;
+  /** The reader's own turn about the vertical axis, in degrees from the rest pose, unbounded. */
+  yaw: number;
+  /** The reader's own tilt, in degrees from the rest pitch, within PITCH_RANGE either way. */
+  pitch: number;
   pointerX?: number;
   pointerY?: number;
 }
@@ -278,45 +291,129 @@ function freshPose(): Pose {
 
 const scratchCentre: Vec2 = [0, 0];
 
-/** Shortest-way interpolation between two yaws in degrees. */
-function mixAngle(a: number, b: number, t: number): number {
-  let delta = ((b - a) % 360) + 360;
-  delta %= 360;
-  if (delta > 180) delta -= 360;
-  return a + delta * t;
+/**
+ * The corners of the two slabs in the laptop frame, the lid's taken through
+ * the hinge: the sixteen points whose projection bounds the silhouette in
+ * any orientation. Computed once.
+ */
+const SILHOUETTE: readonly Vec3[] = (() => {
+  const points: Vec3[] = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const sy of [0, -1]) points.push([(sx * BODY.width) / 2, sy * BODY.height, (sz * BODY.depth) / 2]);
+  const hinge = poseMatrix(hingePose());
+  const L = BODY.lid;
+  for (const sx of [-1, 1]) for (const sy of [0, 1]) for (const sz of [-1, 1]) points.push(transformPoint(hinge, [(sx * BODY.width) / 2, sy * L.height, (sz * L.thickness) / 2]));
+  return points;
+})();
+
+const scratchPose: Pose = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 };
+const scratchMatrix: Mat4 = new Float64Array(16);
+const scratchPoint: Vec3 = [0, 0, 0];
+const scratchScreen: ScreenPoint = { x: 0, y: 0, depth: 0 };
+
+/** Screen-fraction bounds of the silhouette for a rigid pose. */
+function silhouetteBounds(pose: Pose, fov: number, aspect: number, out: Bounds): Bounds {
+  poseMatrix(pose, scratchMatrix);
+  out.left = out.top = Infinity;
+  out.right = out.bottom = -Infinity;
+  for (const corner of SILHOUETTE) {
+    const s = project(transformPoint(scratchMatrix, corner, scratchPoint), fov, aspect, scratchScreen);
+    if (s.x < out.left) out.left = s.x;
+    if (s.x > out.right) out.right = s.x;
+    if (s.y < out.top) out.top = s.y;
+    if (s.y > out.bottom) out.bottom = s.y;
+  }
+  return out;
 }
+
+const restBounds: Bounds = { left: 0, top: 0, right: 0, bottom: 0 };
+const turnedBounds: Bounds = { left: 0, top: 0, right: 0, bottom: 0 };
 
 /**
  * Pose of the whole laptop in camera space: the camera sits at the origin
  * looking down -z, so a point at depth `distance` projects to the layout's
- * screen centre. The view orbit turns the whole object about its vertical
- * axis from the rest yaw to the sticker yaw the long way round the front
- * three-quarter, lifting it a little at the far end so the lid reads
- * squarely and easing it sideways through the middle so the swung-out lid
- * stays inside the viewport; the fold and the pointer add their own small
- * turns on top.
+ * screen centre. The reader's yaw and pitch turn the whole object about the
+ * rest pose. Because the lid stands at the back of the deck, a turn about
+ * the deck's centre would swing the silhouette across the region, so the
+ * turned machine is re-framed toward the silhouette the rest pose occupies:
+ * it is shifted part of the way (FRAMING_FOLLOW) to share its centre and
+ * shrunk only where a wider intermediate pose would otherwise exceed the
+ * rest silhouette by more than FRAMING_SLACK. The
+ * fold then acts as a separate parent transform on top, so scrolling never
+ * touches the reader's orientation, and the pointer adds its small tilt.
  */
 export function groupPose(layout: Layout, viewport: Viewport, params: PoseParams, out: Pose = freshPose()): Pose {
   const reveal = easeInOutCubic(params.reveal);
   const fold = easeInOutCubic(params.fold);
-  const view = clamp01(params.view);
   const distance = layout.distance - (1 - reveal) * layout.revealApproach;
   const halfHeight = Math.tan((layout.fov * DEG) / 2) * distance;
   const aspect = viewport.width / Math.max(1, viewport.height);
   const centre = screenCentre(layout, viewport, scratchCentre);
-  out.position[0] =
-    (centre[0] - 0.5) * 2 * halfHeight * aspect + layout.foldTravel[0] * fold + layout.stickersShift * view + layout.orbitSwing * Math.sin(Math.PI * view);
-  out.position[1] = (0.5 - centre[1]) * 2 * halfHeight + layout.foldTravel[1] * fold + layout.stickersLift * view;
-  out.position[2] = -distance;
   const pointerX = params.pointerX ?? 0;
   const pointerY = params.pointerY ?? 0;
-  const pitch = layout.rest[0] + (layout.stickers[0] - layout.rest[0]) * view;
-  const yaw = mixAngle(layout.rest[1], layout.stickers[1], view);
+  const pitch = layout.rest[0] + clampPitch(params.pitch);
+  const yaw = layout.rest[1] + params.yaw;
+
+  // The rest silhouette and the turned silhouette, both at the layout's centre and scale.
+  const probe = scratchPose;
+  probe.position[0] = (centre[0] - 0.5) * 2 * halfHeight * aspect;
+  probe.position[1] = (0.5 - centre[1]) * 2 * halfHeight;
+  probe.position[2] = -distance;
+  probe.rotation[0] = layout.rest[0] * DEG;
+  probe.rotation[1] = layout.rest[1] * DEG;
+  probe.rotation[2] = layout.rest[2] * DEG;
+  probe.scale = layout.scale;
+  silhouetteBounds(probe, layout.fov, aspect, restBounds);
+  probe.rotation[0] = pitch * DEG;
+  probe.rotation[1] = yaw * DEG;
+  silhouetteBounds(probe, layout.fov, aspect, turnedBounds);
+  const fit = Math.min(
+    1,
+    ((restBounds.right - restBounds.left) * (1 + FRAMING_SLACK)) / Math.max(1e-6, turnedBounds.right - turnedBounds.left),
+    ((restBounds.bottom - restBounds.top) * (1 + FRAMING_SLACK)) / Math.max(1e-6, turnedBounds.bottom - turnedBounds.top),
+  );
+  if (fit < 1) {
+    probe.scale = layout.scale * fit;
+    silhouetteBounds(probe, layout.fov, aspect, turnedBounds);
+  }
+  // Screen fractions to camera-space units at this depth.
+  const dx = ((restBounds.left + restBounds.right - turnedBounds.left - turnedBounds.right) / 2) * 2 * halfHeight * aspect * FRAMING_FOLLOW;
+  const dy = -((restBounds.top + restBounds.bottom - turnedBounds.top - turnedBounds.bottom) / 2) * 2 * halfHeight * FRAMING_FOLLOW;
+
+  out.position[0] = probe.position[0] + dx + layout.foldTravel[0] * fold;
+  out.position[1] = probe.position[1] + dy + layout.foldTravel[1] * fold;
+  out.position[2] = -distance;
   out.rotation[0] = (pitch + layout.revealPitch * (1 - reveal) + layout.foldPitch * fold - pointerY * 2.5) * DEG;
   out.rotation[1] = (yaw + layout.foldYaw * fold + pointerX * 3.5) * DEG;
   out.rotation[2] = layout.rest[2] * DEG;
-  out.scale = layout.scale * (1 - layout.orbitShrink * Math.sin(Math.PI * view));
+  out.scale = probe.scale;
   return out;
+}
+
+/**
+ * The screen region the laptop can occupy at rest and through any turn and
+ * tilt, as fractions of the viewport: the union of its silhouettes, padded
+ * a little. This is the interaction surface that owns dragging; nothing
+ * outside it, and no link or navigation, is ever intercepted.
+ */
+export function interactionBounds(layout: Layout, viewport: Viewport, pad = 0.015): Bounds {
+  const bounds: Bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  const params: PoseParams = { reveal: 1, fold: 0, yaw: 0, pitch: 0 };
+  for (let yaw = 0; yaw < 360; yaw += 15) {
+    for (const pitch of [-PITCH_RANGE, 0, PITCH_RANGE]) {
+      params.yaw = yaw;
+      params.pitch = pitch;
+      const b = projectedBounds(layout, viewport, params);
+      bounds.left = Math.min(bounds.left, b.left);
+      bounds.right = Math.max(bounds.right, b.right);
+      bounds.top = Math.min(bounds.top, b.top);
+      bounds.bottom = Math.max(bounds.bottom, b.bottom);
+    }
+  }
+  bounds.left = Math.max(0, bounds.left - pad);
+  bounds.right = Math.min(1, bounds.right + pad);
+  bounds.top = Math.max(0, bounds.top - pad);
+  bounds.bottom = Math.min(1, bounds.bottom + pad);
+  return bounds;
 }
 
 /** The hinge group's pose in the laptop frame: at the back of the deck, turned open about x. */

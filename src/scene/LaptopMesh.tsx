@@ -28,7 +28,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { withBase } from '../lib/base';
-import { ALUMINIUM, ASSETS_MEASURE, BODY, LID_ARTWORK, LID_BACK, VIEW_ORBIT_MS, easeInOutCubic, groupPose, hingePose, keyLayout, keyboardWell, layoutFor, speakers, trackpad, type Key, type Pose, type PoseParams } from './laptop';
+import { ALUMINIUM, ASSETS_MEASURE, BODY, LID_ARTWORK, LID_BACK, groupPose, hingePose, keyLayout, keyboardWell, layoutFor, speakers, trackpad, type Key, type Pose, type PoseParams } from './laptop';
 import { motion } from './motion';
 import { TERMINAL_INTERVAL_MS, TERMINAL_STATES } from './terminalSpec';
 import { createTerminalPainter, type TerminalPainter } from './terminalTexture';
@@ -44,11 +44,9 @@ interface FrameState {
   pointer: { x: number; y: number };
   fold: number;
   reveal: number;
-  /** The view orbit: the eased value, where it started, its target, and when the tween began. */
-  view: number;
-  viewFrom: number;
-  viewTarget: number;
-  viewStart: number;
+  /** The eased orientation following the reader's yaw and pitch. */
+  yaw: number;
+  pitch: number;
   seenVersion: number;
   seenReveal: number;
   settled: boolean;
@@ -432,15 +430,16 @@ function createAssets(anisotropy: number): Assets {
 
 /**
  * The laptop mesh: one hierarchy of base, hinge, and lid posed every frame from
- * the shared motion state. The group eases the scroll fold and the pointer
- * toward their targets, tweens the view orbit over VIEW_ORBIT_MS with a
- * cubic ease, and writes the result as a rigid pose. Rendering is on
- * demand: a frame is requested whenever the store changes, an eased value
- * is still moving, or the terminal advanced to its next mock state, and
- * nothing is requested once everything has settled, the opening is
- * covered, or the document is hidden. Under reduced motion the poses are
- * written straight from the store, the view switches at once, and the
- * terminal holds its first state.
+ * the shared motion state. The group eases the scroll fold, the pointer, and
+ * the reader's yaw and pitch toward their targets with short finite easing
+ * (no inertia: the object follows the pointer closely and stops where it is
+ * released) and writes the result as a rigid pose. Rendering is on demand:
+ * a frame is requested whenever the store changes, an eased value is still
+ * moving, or the terminal advanced to its next mock state, and nothing is
+ * requested once everything has settled (a pointer held still included),
+ * the opening is covered, or the document is hidden. Under reduced motion the poses are written straight
+ * from the store, so a drag or a key press moves the object at once, and
+ * the terminal holds its first state.
  */
 export function LaptopMesh() {
   const size = useThree((s) => s.size);
@@ -495,14 +494,12 @@ export function LaptopMesh() {
   useEffect(() => {
     stateRef.current = {
       group: freshPose(),
-      params: { reveal: 1, fold: 0, view: motion.view, pointerX: 0, pointerY: 0 },
+      params: { reveal: 1, fold: 0, yaw: motion.yaw, pitch: motion.pitch, pointerX: 0, pointerY: 0 },
       pointer: { x: 0, y: 0 },
       fold: motion.fold,
       reveal: motion.reveal,
-      view: motion.view,
-      viewFrom: motion.view,
-      viewTarget: motion.view,
-      viewStart: 0,
+      yaw: motion.yaw,
+      pitch: motion.pitch,
       seenVersion: -1,
       seenReveal: NaN,
       settled: false,
@@ -539,7 +536,7 @@ export function LaptopMesh() {
     return () => cancelAnimationFrame(raf);
   }, [invalidate]);
 
-  useFrame(({ clock }, delta) => {
+  useFrame((_, delta) => {
     const state = stateRef.current;
     const group = groupRef.current;
     const hinge = hingeRef.current;
@@ -549,47 +546,44 @@ export function LaptopMesh() {
     const pointerX = !reduced && motion.pointer.active ? motion.pointer.x : 0;
     const pointerY = !reduced && motion.pointer.active ? motion.pointer.y : 0;
     const targetReveal = reduced ? 1 : motion.reveal;
-    const now = clock.elapsedTime * 1000;
-
-    if (motion.view !== state.viewTarget) {
-      state.viewFrom = state.view;
-      state.viewTarget = motion.view;
-      state.viewStart = now;
-    }
-    let viewSettled = true;
-    if (reduced || !state.primed) {
-      state.view = state.viewTarget;
-    } else if (state.view !== state.viewTarget) {
-      const t = Math.min(1, (now - state.viewStart) / VIEW_ORBIT_MS);
-      state.view = state.viewFrom + (state.viewTarget - state.viewFrom) * easeInOutCubic(t);
-      viewSettled = t >= 1;
-      if (viewSettled) state.view = state.viewTarget;
-    }
 
     if (reduced || !state.primed) {
       state.pointer.x = pointerX;
       state.pointer.y = pointerY;
       state.fold = motion.fold;
+      state.yaw = motion.yaw;
+      state.pitch = motion.pitch;
       state.reveal = targetReveal;
       state.primed = true;
     } else {
       state.pointer.x = ease(state.pointer.x, pointerX, 5, dt);
       state.pointer.y = ease(state.pointer.y, pointerY, 5, dt);
       state.fold = ease(state.fold, motion.fold, 22, dt);
+      // Tight enough to feel attached to the pointer, soft enough that key presses read as turns rather than jumps.
+      state.yaw = ease(state.yaw, motion.yaw, 18, dt);
+      state.pitch = ease(state.pitch, motion.pitch, 18, dt);
       state.reveal = targetReveal;
     }
+    // A held-still pointer settles like anything else: the next movement bumps the store's version and wakes a frame.
     state.settled =
-      viewSettled && close(state.pointer.x, pointerX, 0.002) && close(state.pointer.y, pointerY, 0.002) && close(state.fold, motion.fold, 0.001);
+      close(state.pointer.x, pointerX, 0.002) &&
+      close(state.pointer.y, pointerY, 0.002) &&
+      close(state.fold, motion.fold, 0.001) &&
+      close(state.yaw, motion.yaw, 0.02) &&
+      close(state.pitch, motion.pitch, 0.02);
     if (state.settled) {
       state.pointer.x = pointerX;
       state.pointer.y = pointerY;
       state.fold = motion.fold;
+      state.yaw = motion.yaw;
+      state.pitch = motion.pitch;
     }
 
     const params = state.params;
     params.reveal = state.reveal;
     params.fold = state.fold;
-    params.view = state.view;
+    params.yaw = state.yaw;
+    params.pitch = state.pitch;
     params.pointerX = state.pointer.x;
     params.pointerY = state.pointer.y;
     applyPose(group, groupPose(layout, size, params, state.group));

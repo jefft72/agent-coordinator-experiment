@@ -9,8 +9,9 @@ const ARTWORK_GRID = { across: 4, up: 3 } as const;
 export interface LaptopSvgProps {
   viewport: Viewport;
   compact: boolean;
-  /** 0 = screen facing, 1 = stickers facing. */
-  view: 0 | 1;
+  /** The reader's orientation, in degrees from the rest pose, exactly as the WebGL scene reads it. */
+  yaw: number;
+  pitch: number;
   className: string;
   testId: string;
 }
@@ -91,9 +92,9 @@ interface Pane {
 }
 
 /** The terminal's pane layout projected onto the screen: title bar, editor, the two right panes, the tmux line, and a few code bars. */
-function screenPanes(viewport: Viewport, compact: boolean): Pane[] {
+function screenPanes(viewport: Viewport, compact: boolean, yaw: number, pitch: number): Pane[] {
   const layout = layoutFor(compact);
-  const matrix = lidMatrix(layout, viewport, { ...REST, view: 0 });
+  const matrix = lidMatrix(layout, viewport, { ...REST, yaw, pitch });
   const aspect = viewport.width / viewport.height;
   const S = BODY.screen;
   const top = BODY.lid.height - S.top;
@@ -136,27 +137,29 @@ function screenPanes(viewport: Viewport, compact: boolean): Pane[] {
 }
 
 /**
- * The static poster: the laptop at rest in the selected view, drawn from
- * the same faces and projected through the same camera as the WebGL scene
- * at the real viewport size, painted far to near. The screen carries the
- * terminal's pane layout in its palette; the lid's back carries the same
+ * The static poster: the laptop at rest in the reader's orientation, drawn
+ * from the same faces and projected through the same camera as the WebGL
+ * scene at the real viewport size, painted far to near. The screen carries
+ * the terminal's pane layout in its palette; the lid's back carries the same
  * photographed sticker artwork as the WebGL scene.
  */
-export function LaptopSvg({ viewport, compact, view, className, testId }: LaptopSvgProps) {
+export function LaptopSvg({ viewport, compact, yaw, pitch, className, testId }: LaptopSvgProps) {
   const layout = layoutFor(compact);
-  const faces = useMemo(() => projectedFaces(layout, viewport, { ...REST, view }), [layout, viewport, view]);
-  const panes = useMemo(() => (view === 0 ? screenPanes(viewport, compact) : []), [viewport, compact, view]);
+  const faces = useMemo(() => projectedFaces(layout, viewport, { ...REST, yaw, pitch }), [layout, viewport, yaw, pitch]);
+  const screen = faces.find((f) => f.part === 'screen');
   const lidBack = faces.find((f) => f.part === 'lid' && f.name === 'bottom');
+  const panes = useMemo(() => (screen?.facing ? screenPanes(viewport, compact, yaw, pitch) : []), [screen?.facing, viewport, compact, yaw, pitch]);
   const artwork = useMemo(
-    () => (lidBack?.facing ? artworkCells(lidMatrix(layout, viewport, { ...REST, view }), layout.fov, viewport.width / viewport.height, viewport) : []),
-    [lidBack?.facing, layout, viewport, view],
+    () => (lidBack?.facing ? artworkCells(lidMatrix(layout, viewport, { ...REST, yaw, pitch }), layout.fov, viewport.width / viewport.height, viewport) : []),
+    [lidBack?.facing, layout, viewport, yaw, pitch],
   );
   const id = `${testId}-g`;
   return (
     <svg
       className={className}
       data-testid={testId}
-      data-view={view === 0 ? 'screen' : 'stickers'}
+      data-yaw={Math.round(yaw)}
+      data-pitch={Math.round(pitch)}
       viewBox={`0 0 ${viewport.width} ${viewport.height}`}
       preserveAspectRatio="none"
       width="100%"

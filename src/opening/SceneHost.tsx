@@ -80,7 +80,7 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
       aria-hidden="true"
     >
       <div className="scene__fallback">
-        <SceneFallback compact={compact} />
+        <SceneFallback compact={compact} live={renderState !== 'ready'} />
       </div>
       {showCanvas ? (
         <div className="scene__webgl" data-testid="scene-webgl">

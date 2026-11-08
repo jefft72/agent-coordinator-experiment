@@ -1,30 +1,35 @@
+import { clampPitch } from './laptop';
+
 /**
  * One shared motion state for the whole page.
- * The loader, the scroll controller, the pointer listener, and the view
- * control write to it; the WebGL scene reads it every frame. Nothing here
- * triggers a React render.
+ * The loader, the scroll controller, the pointer listener, and the laptop's
+ * interaction surface write to it; the WebGL scene reads it every frame.
+ * Nothing here triggers a React render.
  */
 export interface MotionState {
   /** 0 = loader intro framing, 1 = settled opening framing. Driven by the loader. */
   reveal: number;
   /** 0 = opening at rest, 1 = turned and carried away as the first chapter covers it. Driven by scroll. */
   fold: number;
-  /** 0 = the screen faces the viewer, 1 = the sticker-covered lid does. Driven by the view control. */
-  view: 0 | 1;
+  /** The reader's own turn of the laptop in degrees from the rest pose, unbounded, accumulated from drags and arrow keys. */
+  yaw: number;
+  /** The reader's own tilt in degrees from the rest pitch, bounded by PITCH_RANGE. */
+  pitch: number;
   /** Pointer in normalized device coordinates, -1..1, active only while over the viewport. */
   pointer: { x: number; y: number; active: boolean };
   /** Mirrors prefers-reduced-motion. The scene must not animate when true. */
   reducedMotion: boolean;
   /** False once the opening has been covered; the scene stops rendering until the reader returns. */
   active: boolean;
-  /** Bumped by every scroll, pointer, view, or preference write so the demand renderer knows a frame is owed. */
+  /** Bumped by every scroll, pointer, rotation, or preference write so the demand renderer knows a frame is owed. */
   version: number;
 }
 
 export const motion: MotionState = {
   reveal: 0,
   fold: 0,
-  view: 0,
+  yaw: 0,
+  pitch: 0,
   pointer: { x: 0, y: 0, active: false },
   reducedMotion: false,
   active: true,
@@ -36,14 +41,24 @@ export function touchMotion(): void {
   motion.version = (motion.version + 1) % 1_000_000;
 }
 
-export type ViewName = 'screen' | 'stickers';
+export interface LaptopPose {
+  yaw: number;
+  pitch: number;
+}
 
-/** Sets the selected side, announces it on the document for the poster and the tests, and wakes the scene. */
-export function setView(view: ViewName): void {
-  motion.view = view === 'stickers' ? 1 : 0;
-  document.documentElement.dataset.view = view;
+/**
+ * Sets the reader's orientation, announces it on the document (rounded, for
+ * the poster's listeners and the tests) and wakes the scene. Pitch is
+ * clamped here so every writer shares one bound.
+ */
+export function setLaptopPose(yaw: number, pitch: number): void {
+  motion.yaw = yaw;
+  motion.pitch = clampPitch(pitch);
+  const root = document.documentElement;
+  root.dataset.laptopYaw = String(Math.round(motion.yaw));
+  root.dataset.laptopPitch = String(Math.round(motion.pitch));
   touchMotion();
-  window.dispatchEvent(new CustomEvent<ViewName>('jt:view', { detail: view }));
+  window.dispatchEvent(new CustomEvent<LaptopPose>('jt:laptop-pose', { detail: { yaw: motion.yaw, pitch: motion.pitch } }));
 }
 
 /**

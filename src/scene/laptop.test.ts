@@ -3,15 +3,20 @@ import {
   BODY,
   COMPACT,
   DESKTOP,
+  DRAG_SWEEP,
   LID_ARTWORK,
   LID_BACK,
+  PITCH_RANGE,
   ROW_UNITS,
-  VIEW_ORBIT_MS,
+  YAW_STEP,
+  clampPitch,
   groupPose,
   hingePose,
+  interactionBounds,
   keyLayout,
   keyboardWell,
   lidBackPoint,
+  nearestFront,
   projectedBounds,
   projectedFaces,
   screenAspect,
@@ -36,8 +41,13 @@ import {
 const DESKTOP_VIEW = { width: 1440, height: 900 };
 const PHONE_VIEW = { width: 390, height: 844 };
 const NARROW_VIEW = { width: 320, height: 700 };
-const FRONT = { reveal: 1, fold: 0, view: 0 };
-const REAR = { reveal: 1, fold: 0, view: 1 };
+const FRONT = { reveal: 1, fold: 0, yaw: 0, pitch: 0 };
+const REAR = { reveal: 1, fold: 0, yaw: 180, pitch: 0 };
+const LAYOUTS = [
+  [DESKTOP, DESKTOP_VIEW],
+  [COMPACT, PHONE_VIEW],
+  [COMPACT, NARROW_VIEW],
+] as const;
 
 describe('the body', () => {
   it('has the 14-inch 2021 MacBook Pro proportions: 312.6 x 221.2 mm, 15.5 mm closed across base, lid, and gap, with a 14.2-inch 16:10-ish panel', () => {
@@ -117,7 +127,7 @@ describe('the keyboard deck', () => {
   });
 });
 
-describe('the two views', () => {
+describe('direct rotation', () => {
   it('rests in a front three-quarter view with the terminal facing the viewer and the deck seen from above', () => {
     for (const layout of [DESKTOP, COMPACT]) {
       const pose = groupPose(layout, DESKTOP_VIEW, FRONT);
@@ -131,22 +141,50 @@ describe('the two views', () => {
     }
   });
 
-  it('turns to a rear three-quarter view where the lid back faces the viewer and the screen is hidden', () => {
+  it('shows the lid back with its artwork and hides the screen after half a turn', () => {
     for (const layout of [DESKTOP, COMPACT]) {
       const n = screenNormal(layout, DESKTOP_VIEW, REAR);
       expect(n[2], 'the screen faces away').toBeLessThan(-0.6);
       const faces = projectedFaces(layout, DESKTOP_VIEW, REAR);
       expect(faces.find((f) => f.part === 'screen')?.facing).toBe(false);
       expect(faces.find((f) => f.part === 'lid' && f.name === 'bottom')?.facing).toBe(true);
-      // The yaw travels about half a turn and no further: a deliberate orbit, never a spin.
       const rest = groupPose(layout, DESKTOP_VIEW, FRONT);
       const rear = groupPose(layout, DESKTOP_VIEW, REAR);
-      const turn = Math.abs(rear.rotation[1] - rest.rotation[1]);
-      expect(turn).toBeGreaterThan((150 * Math.PI) / 180);
-      expect(turn).toBeLessThan((200 * Math.PI) / 180);
+      expect(rear.rotation[1] - rest.rotation[1]).toBeCloseTo(Math.PI, 6);
     }
-    expect(VIEW_ORBIT_MS).toBeGreaterThanOrEqual(800);
-    expect(VIEW_ORBIT_MS).toBeLessThanOrEqual(1100);
+  });
+
+  it('accumulates yaw without bound or wrap: every full turn is the rest pose again, and the angle keeps growing', () => {
+    const rest = groupPose(DESKTOP, DESKTOP_VIEW, FRONT);
+    for (const turns of [1, 2, -3]) {
+      const pose = groupPose(DESKTOP, DESKTOP_VIEW, { ...FRONT, yaw: 360 * turns });
+      expect(pose.rotation[1] - rest.rotation[1]).toBeCloseTo(2 * Math.PI * turns, 6);
+      pose.position.forEach((v, i) => expect(v).toBeCloseTo(rest.position[i], 9));
+      expect(pose.scale).toBeCloseTo(rest.scale, 9);
+    }
+    // Home goes the short way: the nearest front, never an unwinding of every turn.
+    expect(nearestFront(700)).toBe(720);
+    expect(nearestFront(-100)).toBe(0);
+    expect(nearestFront(190)).toBe(360);
+    // One sweep across the interaction region is a half turn or a little more, and the keys step in small increments.
+    expect(DRAG_SWEEP).toBeGreaterThanOrEqual(180);
+    expect(DRAG_SWEEP).toBeLessThanOrEqual(240);
+    expect(YAW_STEP).toBeLessThanOrEqual(15);
+    expect(360 % YAW_STEP).toBe(0);
+  });
+
+  it('bounds the tilt about the rest pitch so the deck never inverts and the underside never shows', () => {
+    expect(PITCH_RANGE).toBeLessThanOrEqual(12);
+    expect(clampPitch(40)).toBe(PITCH_RANGE);
+    expect(clampPitch(-40)).toBe(-PITCH_RANGE);
+    expect(clampPitch(5)).toBe(5);
+    for (const layout of [DESKTOP, COMPACT]) {
+      const up = groupPose(layout, DESKTOP_VIEW, { ...FRONT, pitch: -PITCH_RANGE });
+      const down = groupPose(layout, DESKTOP_VIEW, { ...FRONT, pitch: PITCH_RANGE });
+      expect(up.rotation[0]).toBeGreaterThan(0);
+      expect(down.rotation[0]).toBeLessThan((45 * Math.PI) / 180);
+      expect(groupPose(layout, DESKTOP_VIEW, { ...FRONT, pitch: 90 })).toEqual(down);
+    }
   });
 
   it('hides the lid artwork from the screen-facing view', () => {
@@ -155,19 +193,28 @@ describe('the two views', () => {
     expect(faces.find((f) => f.part === 'screen')?.facing).toBe(true);
   });
 
-  it('moves through the orbit smoothly: the midpoint is between the two ends and the ends are exact', () => {
-    const a = groupPose(DESKTOP, DESKTOP_VIEW, FRONT);
-    const b = groupPose(DESKTOP, DESKTOP_VIEW, REAR);
-    const mid = groupPose(DESKTOP, DESKTOP_VIEW, { ...FRONT, view: 0.5 });
-    expect(mid.rotation[1]).toBeGreaterThan(Math.min(a.rotation[1], b.rotation[1]));
-    expect(mid.rotation[1]).toBeLessThan(Math.max(a.rotation[1], b.rotation[1]));
-    expect(groupPose(DESKTOP, DESKTOP_VIEW, { ...FRONT, view: 0 })).toEqual(a);
-    expect(groupPose(DESKTOP, DESKTOP_VIEW, { ...FRONT, view: 1 })).toEqual(b);
+  it('re-frames the turned machine toward the rest silhouette: a near centre, never much larger, and continuous in the angle', () => {
+    for (const [layout, viewport] of LAYOUTS) {
+      const rest = projectedBounds(layout, viewport, FRONT);
+      const restCentre = [(rest.left + rest.right) / 2, (rest.top + rest.bottom) / 2];
+      let previous = groupPose(layout, viewport, FRONT);
+      for (let yaw = 5; yaw <= 360; yaw += 5) {
+        const b = projectedBounds(layout, viewport, { ...FRONT, yaw });
+        expect(Math.abs((b.left + b.right) / 2 - restCentre[0]), `centre x at yaw ${yaw}`).toBeLessThan(0.08);
+        expect(Math.abs((b.top + b.bottom) / 2 - restCentre[1]), `centre y at yaw ${yaw}`).toBeLessThan(0.08);
+        expect(b.right - b.left, `width at yaw ${yaw}`).toBeLessThanOrEqual((rest.right - rest.left) * 1.07);
+        const pose = groupPose(layout, viewport, { ...FRONT, yaw });
+        expect(Math.hypot(pose.position[0] - previous.position[0], pose.position[1] - previous.position[1]), `travel between ${yaw - 5} and ${yaw}`).toBeLessThan(0.1);
+        expect(Math.abs(pose.scale - previous.scale), `scale step at ${yaw}`).toBeLessThan(0.03);
+        expect(pose.scale, `scale at ${yaw}`).toBeGreaterThan(layout.scale * 0.9);
+        previous = pose;
+      }
+    }
   });
 });
 
 describe('framing', () => {
-  it('fits the whole open laptop in the right of the desktop opening beside the name, in both views', () => {
+  it('fits the whole open laptop in the right of the desktop opening beside the name, front and rear', () => {
     for (const params of [FRONT, REAR]) {
       const b = projectedBounds(DESKTOP, DESKTOP_VIEW, params);
       expect(b.left).toBeGreaterThan(0.47);
@@ -179,19 +226,26 @@ describe('framing', () => {
     }
   });
 
-  it('keeps the whole machine inside the viewport all through the orbit on every layout', () => {
-    for (const [layout, viewport] of [
-      [DESKTOP, DESKTOP_VIEW],
-      [COMPACT, PHONE_VIEW],
-      [COMPACT, NARROW_VIEW],
-    ] as const) {
-      for (const view of [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]) {
-        const b = projectedBounds(layout, viewport, { ...FRONT, view });
-        expect(b.right, `right edge at view ${view}`).toBeLessThan(0.99);
-        expect(b.left, `left edge at view ${view}`).toBeGreaterThan(layout === DESKTOP ? 0.4 : 0.01);
-        expect(b.top, `top edge at view ${view}`).toBeGreaterThan(layout === DESKTOP ? 0.08 : 0.4);
-        expect(b.bottom, `bottom edge at view ${view}`).toBeLessThan(0.95);
+  it('keeps the whole machine inside the viewport through a full turn at every tilt on every layout', () => {
+    for (const [layout, viewport] of LAYOUTS) {
+      for (let yaw = 0; yaw < 360; yaw += 15) {
+        for (const pitch of [-PITCH_RANGE, 0, PITCH_RANGE]) {
+          const b = projectedBounds(layout, viewport, { ...FRONT, yaw, pitch });
+          expect(b.right, `right edge at yaw ${yaw} pitch ${pitch}`).toBeLessThan(0.99);
+          expect(b.left, `left edge at yaw ${yaw} pitch ${pitch}`).toBeGreaterThan(layout === DESKTOP ? 0.4 : 0.01);
+          expect(b.top, `top edge at yaw ${yaw} pitch ${pitch}`).toBeGreaterThan(layout === DESKTOP ? 0.08 : 0.4);
+          expect(b.bottom, `bottom edge at yaw ${yaw} pitch ${pitch}`).toBeLessThan(0.95);
+        }
       }
+      // The interaction surface covers every one of those silhouettes and stays inside the viewport, clear of the name on desktop.
+      const region = interactionBounds(layout, viewport);
+      expect(region.left).toBeGreaterThanOrEqual(0);
+      expect(region.right).toBeLessThanOrEqual(1);
+      expect(region.bottom).toBeLessThanOrEqual(1);
+      if (layout === DESKTOP) expect(region.left).toBeGreaterThan(0.42);
+      const rear = projectedBounds(layout, viewport, REAR);
+      expect(region.left).toBeLessThanOrEqual(rear.left);
+      expect(region.right).toBeGreaterThanOrEqual(rear.right);
     }
   });
 
@@ -214,7 +268,7 @@ describe('framing', () => {
   it.each([
     ['phone', PHONE_VIEW],
     ['narrow', NARROW_VIEW],
-  ])('shows the whole open laptop under the identity lines on a %s viewport, in both views', (_name, viewport) => {
+  ])('shows the whole open laptop under the identity lines on a %s viewport, front and rear', (_name, viewport) => {
     for (const params of [FRONT, REAR]) {
       const b = projectedBounds(COMPACT, viewport, params);
       expect(b.left).toBeGreaterThan(0.02);
