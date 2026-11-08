@@ -1,11 +1,11 @@
-import { useState, type CSSProperties, type KeyboardEvent } from 'react';
+import type { CSSProperties } from 'react';
 import { chapters, projectById } from '../content/site';
 import type { Project } from '../content/types';
 import { ChapterEntry } from './ChapterEntry';
 import { ContentLink } from './ContentLink';
 import { ContributionBlocks } from './Contributions';
 import { Flow } from './Flow';
-import { Media } from './Media';
+import { ScreenFan } from './ScreenFan';
 import './ventures.css';
 
 const chapter = chapters.find((entry) => entry.id === 'ventures') ?? chapters[2];
@@ -111,9 +111,9 @@ function DiffexStory({ project }: { project: Project }) {
 }
 
 /**
- * UPlate: the screenshot gallery on the left, the name and the reading column
- * on the right. The gallery frame opens toward the name as the story arrives,
- * and the whole story pulls back as About covers it.
+ * UPlate: the screen fan on the left, the name and the reading column on the
+ * right. The fan opens from a closed stack as the story arrives, and the
+ * screens pull back as About covers them.
  */
 function UplateStory({ project }: { project: Project }) {
   return (
@@ -124,7 +124,7 @@ function UplateStory({ project }: { project: Project }) {
         </h3>
         <Meta project={project} />
       </header>
-      <Gallery project={project} />
+      <ScreenFan project={project} className="recedes" />
       <div className="venture-uplate__text arrive" style={{ '--i': 1 } as CSSProperties}>
         <ul className="venture-uplate__stats">
           {project.figures.map((figure) => (
@@ -136,103 +136,5 @@ function UplateStory({ project }: { project: Project }) {
         <Links project={project} />
       </div>
     </article>
-  );
-}
-
-/**
- * One real screenshot at a time at its real aspect ratio. Every Media item is
- * in the DOM so each alt text and caption is present; the non-current ones
- * carry the hidden attribute. Previous and Next wrap around, and ArrowLeft and
- * ArrowRight move the gallery while focus is inside it.
- */
-function Gallery({ project }: { project: Project }) {
-  const slides = project.evidence;
-  const count = slides.length;
-  const [current, setCurrent] = useState(0);
-  // Every screenshot lazy-loads until the reader reaches for the gallery; then
-  // the hidden ones fetch too, so the first Next shows a picture, not a gap.
-  const [warm, setWarm] = useState(false);
-  const warmUp = () => setWarm(true);
-
-  if (count === 0) return null;
-
-  const step = (delta: number) => {
-    warmUp();
-    setCurrent((index) => (index + delta + count) % count);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') step(-1);
-    else if (event.key === 'ArrowRight') step(1);
-    else return;
-    event.preventDefault();
-  };
-
-  return (
-    <div
-      className="gallery recedes"
-      data-testid={`gallery-${project.id}`}
-      role="group"
-      aria-roledescription="carousel"
-      aria-label={`${project.name} screenshots`}
-      onKeyDown={onKeyDown}
-      onPointerEnter={warmUp}
-      onFocus={warmUp}
-    >
-      <div className="gallery__controls">
-        <button
-          type="button"
-          className="gallery__button"
-          data-testid={`gallery-${project.id}-prev`}
-          aria-label="Previous screenshot"
-          onClick={() => step(-1)}
-        >
-          <Arrow direction="left" />
-        </button>
-        <span className="gallery__counter" data-testid={`gallery-${project.id}-counter`} aria-live="polite" aria-atomic="true">
-          {`${current + 1} / ${count}`}
-        </span>
-        <button
-          type="button"
-          className="gallery__button"
-          data-testid={`gallery-${project.id}-next`}
-          aria-label="Next screenshot"
-          onClick={() => step(1)}
-        >
-          <Arrow direction="right" />
-        </button>
-      </div>
-      <div className="gallery__slides">
-        {slides.map((item, index) => (
-          <div
-            key={item.src}
-            className="gallery__slide"
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`${index + 1} of ${count}`}
-            hidden={index !== current}
-          >
-            <Media item={item} eager={warm} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Arrow({ direction }: { direction: 'left' | 'right' }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {direction === 'left' ? <path d="M16 10H4m5-5-5 5 5 5" /> : <path d="M4 10h12m-5-5 5 5-5 5" />}
-    </svg>
   );
 }

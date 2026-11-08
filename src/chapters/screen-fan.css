@@ -1,0 +1,157 @@
+/* Screen fan: the real app screens held as a shallow fan over the dark field.
+   The sheet is the measurement box; every screen occupies the same grid cell
+   at the same real aspect ratio, and only the plane inside each screen is
+   transformed, pivoting a little below its centre like prints fanned on a
+   table, so the leaning corners stay within the gutter. The front
+   plane is straight and full size; the two behind it lean away on opposite
+   sides at reduced scale with their captions hidden. Selection swaps the
+   stacking order at once and lets the planes travel to their new places in
+   one short movement. The fan opens from a closed stack on the story's own
+   --reveal, so its arrival is a function of scroll position and reverses on
+   the way back up. Reduced motion shows the open fan and changes selection
+   instantly. */
+
+.screen-fan {
+  display: grid;
+  gap: 16px;
+  /* The story's UPlate grid names this area; the fan takes the old gallery's place. */
+  grid-area: gallery;
+  --lean: 8deg;
+  --spread: 18%;
+  --shrink: 0.93;
+  --open: 1;
+  --front-width: 70%;
+  --fan-ease: 420ms var(--ease-out);
+}
+
+.screen-fan__controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.screen-fan__button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  color: var(--paper);
+  transition: border-color 200ms var(--ease-out);
+}
+.screen-fan__button:hover,
+.screen-fan__button:focus-visible {
+  border-color: var(--paper);
+}
+.screen-fan__button:focus-visible {
+  border-radius: 50%;
+}
+.screen-fan__button svg {
+  width: 20px;
+  height: 20px;
+}
+.screen-fan__counter {
+  min-width: 5ch;
+  text-align: center;
+  font: 500 var(--small-size) / 1 var(--text);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--paper);
+}
+
+/* The sheet stacks the three screens in one cell; the planes lean out of it
+   sideways, so it is not clipped. A little room above keeps the leaning
+   corners off the controls. */
+.screen-fan__sheet {
+  display: grid;
+  padding-top: 12px;
+}
+.screen-fan__screen {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 12px;
+  margin: 0;
+  pointer-events: none;
+}
+.screen-fan__plane {
+  position: relative;
+  width: var(--front-width);
+  margin: 0 auto;
+  pointer-events: auto;
+  transform-origin: 50% 60%;
+  transition: transform var(--fan-ease), filter var(--fan-ease);
+}
+.screen-fan__plane img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid rgba(245, 245, 242, 0.55);
+  box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.75);
+  transition: box-shadow var(--fan-ease), border-color var(--fan-ease);
+}
+.screen-fan__screen[data-slot='left'] .screen-fan__plane {
+  transform: translateX(calc(var(--spread) * -1 * var(--open))) rotate(calc(var(--lean) * -1 * var(--open)))
+    scale(calc(1 - (1 - var(--shrink)) * var(--open)));
+}
+.screen-fan__screen[data-slot='right'] .screen-fan__plane {
+  transform: translateX(calc(var(--spread) * var(--open))) rotate(calc(var(--lean) * var(--open)))
+    scale(calc(1 - (1 - var(--shrink)) * var(--open)));
+}
+.screen-fan__screen:not([data-slot='front']) .screen-fan__plane {
+  filter: brightness(0.9);
+}
+.screen-fan__screen:not([data-slot='front']) .screen-fan__plane img {
+  border-color: var(--rule-strong);
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.7);
+}
+
+/* A back screen is a control: its exposed edge brings it forward. The hit
+   area is the whole plane, so a tap on the covered part still counts. */
+.screen-fan__pick {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.screen-fan__pick:hover {
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.screen-fan__screen:not([data-slot='front']) .screen-fan__plane:hover {
+  filter: brightness(1);
+}
+
+/* Only the front caption shows; the others stay in the document for their text. */
+.screen-fan__caption {
+  text-align: center;
+  font: 400 var(--small-size) / 1.35 var(--text);
+  color: var(--paper-dim);
+  transition: opacity 240ms var(--ease-out);
+}
+.screen-fan__screen:not([data-slot='front']) .screen-fan__caption {
+  opacity: 0;
+}
+
+/* Arrival: closed stack to open fan on the story's reveal progress. */
+@media (prefers-reduced-motion: no-preference) {
+  .screen-fan {
+    --open: var(--reveal, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen-fan__plane,
+  .screen-fan__plane img,
+  .screen-fan__caption {
+    transition: none;
+  }
+}
+
+/* Compact layouts: one full readable screen, flat, with slivers of the two
+   others beside it and the ordinary controls above. */
+@media (max-width: 767px) {
+  .screen-fan {
+    --lean: 0deg;
+    --spread: 30%;
+    --shrink: 0.9;
+    --front-width: 68%;
+  }
+}

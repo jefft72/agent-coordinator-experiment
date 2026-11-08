@@ -952,25 +952,35 @@ test.describe('chapters', () => {
     const next = uplate.locator('button[data-testid="gallery-uplate-next"]');
     const prev = uplate.locator('button[data-testid="gallery-uplate-prev"]');
     const evidence = projectById.uplate.evidence;
+    // Every real screen is in the fan; the front one is straight and carries the shown caption.
+    const front = gallery.locator('.screen-fan__screen[data-slot="front"]');
+    await expect(gallery.locator('img')).toHaveCount(evidence.length);
     await expect(counter).toHaveText('1 / 3');
-    await expect(gallery.locator('img:visible')).toHaveCount(1);
-    await expect(gallery.locator('img:visible')).toHaveAttribute('alt', evidence[0].alt);
-    await expect(gallery).toContainText(evidence[0].caption);
+    await expect(front).toHaveCount(1);
+    await expect(front.locator('img')).toHaveAttribute('alt', evidence[0].alt);
+    await expect(front).toContainText(evidence[0].caption);
     await next.click();
     await expect(counter).toHaveText('2 / 3');
-    await expect(gallery.locator('img:visible')).toHaveAttribute('alt', evidence[1].alt);
-    await expect(gallery).toContainText(evidence[1].caption);
+    await expect(front.locator('img')).toHaveAttribute('alt', evidence[1].alt);
+    await expect(front).toContainText(evidence[1].caption);
     await next.click();
     await expect(counter).toHaveText('3 / 3');
-    await expect(gallery.locator('img:visible')).toHaveAttribute('alt', evidence[2].alt);
+    await expect(front.locator('img')).toHaveAttribute('alt', evidence[2].alt);
     await next.click();
     await expect(counter).toHaveText('1 / 3');
     await prev.click();
     await expect(counter).toHaveText('3 / 3');
-    await expect(gallery.locator('img:visible')).toHaveAttribute('alt', evidence[2].alt);
+    await expect(front.locator('img')).toHaveAttribute('alt', evidence[2].alt);
     await expect(prev).toHaveAccessibleName(/previous/i);
     await expect(next).toHaveAccessibleName(/next/i);
-    const shown = gallery.locator('img:visible');
+    // Once the planes have settled the front one is untransformed and the two behind it are not,
+    // and every screen keeps its real aspect ratio.
+    const planes = gallery.locator('.screen-fan__plane');
+    const straight = () => planes.evaluateAll((els) => els.map((el) => getComputedStyle(el).transform).filter((t) => t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)').length);
+    await expect.poll(straight, { message: 'exactly one straight plane' }).toBe(1);
+    const ratios = await gallery.locator('img').evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).offsetWidth / (img as HTMLImageElement).offsetHeight));
+    for (const ratio of ratios) expect(ratio).toBeCloseTo(evidence[0].width / evidence[0].height, 1);
+    const shown = front.locator('img');
     await expect.poll(() => shown.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   });
 
