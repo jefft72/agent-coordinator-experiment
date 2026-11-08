@@ -2,6 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { chapters, education, experience, hackathonProjects, identity, nav, projectById, projects, skills } from '../src/content/site';
 import type { Project } from '../src/content/types';
+import { REVEAL_SPAN } from '../src/lib/reveal';
 import {
   FORBIDDEN_TEXT,
   article,
@@ -394,6 +395,90 @@ test.describe('chapters', () => {
     }
   });
 
+  test('each award arrives as one movement with its media: the rule draws and the titles settle before the summary is read', async ({ page }) => {
+    const vh = page.viewportSize()?.height ?? 0;
+    const readAward = (id: string) =>
+      page.evaluate((id) => {
+        const spread = document.getElementById(`project-${id}`)!;
+        const award = spread.querySelector('.award') as HTMLElement;
+        const scale = (transform: string) => {
+          const match = transform.match(/^matrix\(([-\d.e]+),/);
+          return transform === 'none' ? 1 : match ? Number(match[1]) : Number.NaN;
+        };
+        const titles = Array.from(award.querySelectorAll<HTMLElement>('.award__titles li')).map((li) => {
+          const style = getComputedStyle(li);
+          return { opacity: Number(style.opacity), transform: style.transform, text: li.textContent ?? '' };
+        });
+        return {
+          reveal: Number(spread.style.getPropertyValue('--reveal')),
+          rule: scale(getComputedStyle(award, '::before').transform),
+          ruleOrigin: getComputedStyle(award, '::before').transformOrigin,
+          titles,
+          clip: getComputedStyle(spread.querySelector('.spread__media')!).clipPath,
+          summaryTop: spread.querySelector('.spread__summary')!.getBoundingClientRect().top,
+        };
+      }, id);
+    const placeTop = async (selector: string, fraction: number) => {
+      await page.evaluate(
+        ({ selector, fraction }) => {
+          const top = document.querySelector(selector)!.getBoundingClientRect().top + window.scrollY;
+          window.scrollTo({ top: top - window.innerHeight * fraction, behavior: 'instant' });
+        },
+        { selector, fraction },
+      );
+      await page.waitForTimeout(120);
+    };
+    const settledTransform = /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/;
+
+    // Just inside the viewport: the proof has started opening but the recognition has not yet begun.
+    await placeTop('#project-animalabs', 0.95);
+    let state = await readAward('animalabs');
+    expect(state.reveal).toBeGreaterThan(0);
+    expect(state.rule).toBeCloseTo(0, 2);
+    for (const title of state.titles) expect(title.opacity).toBe(0);
+
+    // Part way: the rule is drawing from the text side, the titles are settling, and the crop is still opening.
+    await placeTop('#project-animalabs', 0.8);
+    state = await readAward('animalabs');
+    expect(state.rule).toBeGreaterThan(0.2);
+    expect(state.rule).toBeLessThan(0.8);
+    expect(state.ruleOrigin).toMatch(/^0px /);
+    for (const title of state.titles) {
+      expect(title.opacity).toBeGreaterThan(0.2);
+      expect(title.opacity).toBeLessThan(0.8);
+      expect(title.transform).not.toMatch(settledTransform);
+    }
+    expect(state.clip).not.toMatch(/^(none|inset\(0(px|%)? 0(px|%)? 0(px|%)? 0(px|%)?\))$/);
+    const midway = state;
+
+    // The summary at the reading line: every award title is already fully readable, in its final baseline,
+    // under a complete rule, while the picture may still be finishing its opening.
+    await placeTop('#project-animalabs .spread__summary', 1 - REVEAL_SPAN);
+    state = await readAward('animalabs');
+    expect(state.summaryTop).toBeLessThanOrEqual(vh * (1 - REVEAL_SPAN) + 2);
+    expect(state.rule).toBe(1);
+    expect(state.titles.map((title) => title.text)).toEqual(
+      projectById.animalabs.award!.titles.map(({ outcome, title }) => `${outcome} ${title}`),
+    );
+    for (const title of state.titles) {
+      expect(title.opacity).toBe(1);
+      expect(title.transform).toMatch(settledTransform);
+    }
+
+    // Back to the same position: the same values, so the movement reverses with the scroll.
+    await placeTop('#project-animalabs', 0.8);
+    state = await readAward('animalabs');
+    expect(state.rule).toBeCloseTo(midway.rule, 2);
+    expect(state.titles[0].opacity).toBeCloseTo(midway.titles[0].opacity, 2);
+
+    // OpenCraft mirrors the direction: its rule draws from the right, where its text sits.
+    await placeTop('#project-opencraft', 0.8);
+    state = await readAward('opencraft');
+    expect(state.rule).toBeGreaterThan(0.2);
+    expect(state.rule).toBeLessThan(0.8);
+    expect(state.ruleOrigin).not.toMatch(/^0px /);
+  });
+
   test('desktop: the OpenCraft media holds while the light Experience surface advances over it', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
     const clearance = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-clearance')));
@@ -764,6 +849,21 @@ test.describe('chapters', () => {
         .map((el) => el.className.toString()),
     );
     expect(moved).toEqual([]);
+    // The award compositions show finished: full rule, titles opaque in their baseline.
+    const awards = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('.spread__head .award')).map((award) => ({
+        rule: getComputedStyle(award, '::before').transform,
+        titles: Array.from(award.querySelectorAll<HTMLElement>('.award__titles li')).map((li) => [getComputedStyle(li).opacity, getComputedStyle(li).transform]),
+      })),
+    );
+    expect(awards.length).toBe(2);
+    for (const award of awards) {
+      expect(award.rule).toBe('none');
+      for (const [opacity, transform] of award.titles) {
+        expect(opacity).toBe('1');
+        expect(transform).toBe('none');
+      }
+    }
     const tab = contributionTab(page, 'opencraft', 'testing');
     await tab.scrollIntoViewIfNeeded();
     await tab.click();
