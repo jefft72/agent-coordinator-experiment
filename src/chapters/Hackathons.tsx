@@ -118,6 +118,12 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
  * Chapter 01. The entry names both projects and both verified wins at once;
  * then AnimaLabs holds the plum surface with its media on the right, and
  * OpenCraft reverses the balance on the forest surface.
+ *
+ * The chapter is the first threshold: it rises over the pinned opening during
+ * the handoff, and its takeover runs over 0.85 of the viewport, so the
+ * oversized title resolves into the heading just before the laptop is
+ * covered, and a chapter link, which lands the top edge on the header, always
+ * shows the settled composition.
  */
 export function Hackathons() {
   const [animalabs, opencraft] = hackathonProjects;
@@ -128,6 +134,8 @@ export function Hackathons() {
       data-testid="chapter-hackathons"
       data-zone="hackathons"
       data-chapter="hackathons"
+      data-takeover=""
+      data-reveal-span="0.85"
       aria-labelledby="hackathons-heading"
     >
       <div className="chapter__inner">

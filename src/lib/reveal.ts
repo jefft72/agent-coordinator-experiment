@@ -3,8 +3,9 @@
  *
  * Every element with data-reveal gets a --reveal custom property from 0 to 1
  * as its top edge travels from the bottom of the viewport into the reading
- * zone; every chapter with data-takeover gets --takeover on itself and writes
- * --covered on the element it rises over; every element with data-progress
+ * zone; every chapter with data-takeover gets --takeover and a
+ * data-takeover-state on itself and writes --covered on the element it rises
+ * over; every element with data-progress
  * gets --progress from 0 to 1 as it passes the reading line, the position of
  * the reader within it. The values are pure functions of
  * the scroll position, so the motion plays forward on the way down and in
@@ -17,8 +18,18 @@
 
 /** How far into the viewport the top edge travels before an element is settled, as a fraction of the viewport height. */
 export const REVEAL_SPAN = 0.42;
-/** The takeover runs while the chapter's top edge travels this fraction of the viewport. */
-export const TAKEOVER_SPAN = 0.7;
+/**
+ * The takeover runs while the chapter's top edge travels this fraction of the
+ * viewport: the chapter threshold opens from its oversized title into the
+ * reading composition over this distance, and a chapter link, which lands the
+ * top edge on the header, always arrives settled.
+ */
+export const TAKEOVER_SPAN = 0.55;
+/**
+ * Within a threshold, the content beneath the title is unmasked over the last
+ * part of the takeover, once the title has mostly resolved.
+ */
+export const THRESHOLD_OPEN_FROM = 0.45;
 /**
  * The reading line, as a fraction of the viewport height from the top: where
  * an arriving element has settled, so the line at which a role enters the
@@ -99,7 +110,10 @@ export function installRevealTracker(): () => void {
       element.style.setProperty('--reveal', eased.toFixed(3));
     }
     for (const chapter of takeovers) {
-      const eased = easeOut(progressFor(chapter.getBoundingClientRect().top, vh, readSpan(chapter, TAKEOVER_SPAN)));
+      const linear = progressFor(chapter.getBoundingClientRect().top, vh, readSpan(chapter, TAKEOVER_SPAN));
+      const state = revealState(linear);
+      if (chapter.dataset.takeoverState !== state) chapter.dataset.takeoverState = state;
+      const eased = easeOut(linear);
       chapter.style.setProperty('--takeover', eased.toFixed(3));
       const previous = chapter.previousElementSibling;
       if (previous instanceof HTMLElement) previous.style.setProperty('--covered', eased.toFixed(3));
@@ -127,6 +141,7 @@ export function installRevealTracker(): () => void {
     }
     for (const chapter of takeovers) {
       chapter.style.removeProperty('--takeover');
+      delete chapter.dataset.takeoverState;
       const previous = chapter.previousElementSibling;
       if (previous instanceof HTMLElement) previous.style.removeProperty('--covered');
     }

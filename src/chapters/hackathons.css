@@ -54,21 +54,32 @@
   padding-top: 112px;
 }
 
-/* Arrival: the title block slides in from its text side and settles first;
-   the media frame opens from the outer edge toward it over a longer, visible
-   interval (the spread's reveal span is 0.8 of the viewport), the picture
-   easing from a slightly tighter crop until it holds undistorted for reading.
-   Inside that window the recognition arrives as one movement with the proof:
-   the award rule draws from the text side toward the opening picture while
-   the award titles settle eight pixels down into their baseline, from a fifth
-   of the reveal to seven tenths, so every title is fully readable well before
-   the summary beneath it reaches the reading zone and before the crop has
-   finished opening. OpenCraft mirrors every direction. The lower parts arrive
-   on their own. */
+/* Arrival. The real picture arrives first as a broad poster: on its own plane
+   inside the stable media figure it stands at --poster times its final size,
+   hinged on the spread's outer edge, so it reaches across the whole spread
+   while the spread's top third rises into view. Then, over the retreat (the
+   eased reveal from 0.66 to 0.93, the top edge travelling from about two
+   thirds down the viewport to the upper third), it turns on that edge, up to
+   12 degrees at the middle of the retreat with a restrained shadow along the
+   hinge, while shrinking into its column and its letterbox mask opening, and
+   lands flat, undistorted, at its real aspect ratio over its caption. Only
+   once the poster has mostly retreated does the title block slide in from
+   the text side, and inside that window the recognition arrives as one
+   movement with the proof: the award rule draws from the text side toward
+   the picture while the award titles settle eight pixels down into their
+   baseline, so every title is fully readable before the summary beneath it
+   reaches the reading zone. The spread's reveal span is 0.8 of the viewport.
+   OpenCraft mirrors every direction. The lower parts arrive on their own. */
 @media (prefers-reduced-motion: no-preference) {
+  .spread {
+    --r: var(--reveal, 1);
+    --poster: 1.5;
+    --retreat: clamp(0, calc((var(--r) - 0.66) / 0.27), 1);
+    --turn: sin(calc(var(--retreat) * 180deg));
+  }
   .spread__head {
     --slide: -56px;
-    --settle: min(1, calc(var(--reveal, 1) * 1.6));
+    --settle: clamp(0, calc((var(--r) - 0.72) / 0.23), 1);
     transform: translateX(calc((1 - var(--settle)) * var(--slide)));
     opacity: var(--settle);
   }
@@ -76,7 +87,7 @@
     --slide: 56px;
   }
   .spread__head .award {
-    --award: min(1, max(0, (var(--reveal, 1) - 0.2) / 0.5));
+    --award: clamp(0, calc((var(--r) - 0.76) / 0.21), 1);
   }
   .spread__head .award::before {
     transform: scaleX(var(--award));
@@ -90,17 +101,46 @@
     opacity: var(--award);
   }
   .spread__media {
-    clip-path: inset(0 0 0 calc((1 - var(--reveal, 1)) * 34%));
+    perspective: 1600px;
+    perspective-origin: 100% 50%;
   }
   .spread--media-left .spread__media {
-    clip-path: inset(0 calc((1 - var(--reveal, 1)) * 34%) 0 0);
+    perspective-origin: 0 50%;
   }
-  .spread__media img {
-    --drift: -4%;
-    transform: translateX(calc((1 - var(--reveal, 1)) * var(--drift))) scale(calc(1 + (1 - var(--reveal, 1)) * 0.12));
+  .spread__media .media__plane {
+    position: relative;
+    transform-origin: 100% 0;
+    transform: rotateY(calc(var(--turn) * -12deg)) scale(calc(1 + (1 - var(--retreat)) * (var(--poster) - 1)));
+    clip-path: inset(calc((1 - var(--retreat)) * 12%) 0);
   }
-  .spread--media-left .spread__media img {
-    --drift: 4%;
+  .spread--media-left .spread__media .media__plane {
+    transform-origin: 0 0;
+    transform: rotateY(calc(var(--turn) * 12deg)) scale(calc(1 + (1 - var(--retreat)) * (var(--poster) - 1)));
+  }
+  /* The shadow along the hinge while the plane is turned. */
+  .spread__media .media__plane::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to left, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0) 55%);
+    opacity: var(--turn);
+  }
+  .spread--media-left .spread__media .media__plane::after {
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0) 55%);
+  }
+  .spread[data-reveal-state='arriving'] .media__plane {
+    will-change: transform;
+  }
+  .spread[data-reveal-state='settled'] .media__plane {
+    transform: none;
+    clip-path: none;
+  }
+  .spread[data-reveal-state='settled'] .media__plane::after {
+    display: none;
+  }
+  .spread__media figcaption {
+    opacity: var(--retreat);
   }
 }
 
@@ -287,5 +327,8 @@
   }
   .spread__summary {
     margin-top: 20px;
+  }
+  .spread {
+    --poster: 1.18;
   }
 }

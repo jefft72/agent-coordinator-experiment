@@ -79,6 +79,11 @@
   letter-spacing: -0.005em;
   color: var(--paper);
 }
+/* The heading's ink is its own block so a threshold can transform the type
+   without moving the heading's box. */
+.chapter__title-ink {
+  display: inline-block;
+}
 
 /* Project titles and the large leads inside chapters. */
 .project__title {
@@ -297,26 +302,116 @@
     transform: translateY(calc((1 - var(--r)) * var(--rise, 40px)));
     opacity: var(--r);
   }
-  /* The chapter takeover: the label row, the title, and the first story
-     arrive on separate planes that travel different distances and settle
-     together as the surface reaches the top third of the viewport. */
-  .chapter[data-takeover] .chapter__label {
+  /* The calm takeover, kept for About: the label row, the title, and the
+     first plane arrive on separate planes that travel different distances and
+     settle together as the surface reaches the top third of the viewport. */
+  .chapter.about[data-takeover] .chapter__label {
     transform: translateY(calc((1 - var(--takeover, 1)) * 3vh));
     opacity: var(--takeover, 1);
   }
-  .chapter[data-takeover] .chapter__title {
+  .chapter.about[data-takeover] .chapter__title {
     transform-origin: left bottom;
     transform: translateY(calc((1 - var(--takeover, 1)) * 8vh)) scale(calc(1.05 - var(--takeover, 1) * 0.05));
     opacity: var(--takeover, 1);
   }
+  /* The first content plane of a chapter travels up into place and is
+     unmasked by a soft edge sweeping down through it, so the type beneath the
+     title is printed onto the surface rather than faded in as a whole. */
   .plane {
+    --edge: calc(var(--takeover, 1) * 112%);
     transform: translateY(calc((1 - var(--takeover, 1)) * var(--travel, 12vh)));
-    opacity: var(--takeover, 1);
+    mask-image: linear-gradient(to bottom, #000 calc(var(--edge) - 12%), transparent var(--edge));
   }
-  /* A plane that is read as it travels: it never drops below half opacity,
-     so the motion is the travel, not a fade. */
-  .plane--solid {
-    opacity: calc(0.5 + 0.5 * var(--takeover, 1));
+  /* The threshold. At every takeover chapter but About (which stays calm as
+     the release after the work), that is Hackathons, Experience, and Ventures, the chapter title
+     is an oversized object on the incoming surface: its ink starts at
+     --title-open times its final size, low on the surface and spanning most
+     of the content width, on a plane tilted back a few degrees, and over the
+     takeover it shrinks into its heading box, rises into its baseline, and
+     the plane settles flat. Once the title has mostly resolved the rule under
+     the label row is drawn from the left and the labels rise onto it, and the
+     content beneath the title is unmasked by a soft edge sweeping down from
+     the last part of the takeover (THRESHOLD_OPEN_FROM in reveal.ts), so the
+     events read consecutively. Only the ink
+     and the planes transform; the heading and the entry keep their boxes, so
+     anchors and measurements never depend on the arriving geometry. */
+  .chapter[data-takeover]:not(.about) {
+    --t: var(--takeover, 1);
+    --title-open: 2;
+    --tilt: 5deg;
+    --rule-draw: clamp(0, calc((var(--t) - 0.35) / 0.45), 1);
+    --label: clamp(0, calc((var(--t) - 0.5) / 0.5), 1);
+    --open: clamp(0, calc((var(--t) - 0.45) / 0.55), 1);
+  }
+  .chapter[data-takeover]:not(.about) .chapter__entry {
+    perspective: 1400px;
+    perspective-origin: 50% 100%;
+  }
+  .chapter[data-takeover]:not(.about) .chapter__threshold {
+    transform-origin: 50% 100%;
+    transform: rotateX(calc((1 - var(--t)) * var(--tilt)));
+  }
+  /* The rule under the label row is drawn from the left; the labels rise onto it. */
+  .chapter[data-takeover]:not(.about) .chapter__label {
+    position: relative;
+    border-bottom-color: transparent;
+  }
+  .chapter[data-takeover]:not(.about) .chapter__label::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    border-top: 1px solid var(--rule);
+    transform-origin: left center;
+    transform: scaleX(var(--rule-draw));
+  }
+  .chapter[data-takeover]:not(.about) .chapter__label > .label {
+    transform: translateY(calc((1 - var(--label)) * 8px));
+    opacity: var(--label);
+  }
+  .chapter[data-takeover]:not(.about) .chapter__title-ink {
+    transform-origin: left bottom;
+    transform: translateY(calc((1 - var(--t)) * 5vh)) scale(calc(var(--title-open) - (var(--title-open) - 1) * var(--t)));
+  }
+  .chapter[data-takeover]:not(.about) .chapter__below {
+    --edge: calc(var(--open) * 112%);
+    mask-image: linear-gradient(to bottom, #000 calc(var(--edge) - 12%), transparent var(--edge));
+  }
+  /* Focus reaches the content before the mask opens; it is never hidden behind it. */
+  .chapter[data-takeover]:not(.about) .chapter__below:focus-within,
+  .plane:focus-within {
+    mask-image: none;
+  }
+  /* Compositing is promoted only while the threshold is in motion. */
+  .chapter[data-takeover]:not(.about)[data-takeover-state='arriving'] .chapter__threshold,
+  .chapter[data-takeover]:not(.about)[data-takeover-state='arriving'] .chapter__title-ink {
+    will-change: transform;
+  }
+  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__threshold,
+  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__title-ink,
+  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__label > .label {
+    transform: none;
+  }
+  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__below,
+  .chapter[data-takeover][data-takeover-state='settled'] .plane {
+    mask-image: none;
+  }
+  @media (max-width: 1279px) {
+    .chapter[data-takeover]:not(.about) {
+      --title-open: 1.6;
+    }
+  }
+  @media (max-width: 767px) {
+    .chapter[data-takeover]:not(.about) {
+      --title-open: 1.28;
+      --tilt: 0deg;
+    }
+  }
+  @media (max-width: 359px) {
+    .chapter[data-takeover]:not(.about) {
+      --title-open: 1.2;
+    }
   }
   /* The media plane of the chapter beneath sinks back as the next surface
      covers it. Only media recedes: prose, awards, controls, and links stay
