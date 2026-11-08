@@ -302,61 +302,75 @@
     transform: translateY(calc((1 - var(--r)) * var(--rise, 40px)));
     opacity: var(--r);
   }
-  /* The calm takeover, kept for About: the label row, the title, and the
-     first plane arrive on separate planes that travel different distances and
-     settle together as the surface reaches the top third of the viewport. */
-  .chapter.about[data-takeover] .chapter__label {
+  /* The calm takeover, kept for About, the release after the work: the label
+     row, the title, and the first plane arrive on separate planes that travel
+     different distances and settle together as the surface reaches the top
+     third of the viewport. */
+  .chapter[data-takeover]:not([data-phase='threshold']) .chapter__label {
     transform: translateY(calc((1 - var(--takeover, 1)) * 3vh));
     opacity: var(--takeover, 1);
   }
-  .chapter.about[data-takeover] .chapter__title {
+  .chapter[data-takeover]:not([data-phase='threshold']) .chapter__title {
     transform-origin: left bottom;
     transform: translateY(calc((1 - var(--takeover, 1)) * 8vh)) scale(calc(1.05 - var(--takeover, 1) * 0.05));
     opacity: var(--takeover, 1);
   }
-  /* The first content plane of a chapter travels up into place and is
-     unmasked by a soft edge sweeping down through it, so the type beneath the
-     title is printed onto the surface rather than faded in as a whole. */
+  /* The first content plane of a chapter follows its threshold where there
+     is one and the takeover otherwise: it travels up into place and is
+     unmasked by a soft edge sweeping down through it, so the type beneath
+     the title is printed onto the surface rather than faded in as a whole. */
   .plane {
-    --edge: calc(var(--takeover, 1) * 112%);
-    transform: translateY(calc((1 - var(--takeover, 1)) * var(--travel, 12vh)));
+    --p: var(--takeover, 1);
+    --edge: calc(var(--p) * 112%);
+    transform: translateY(calc((1 - var(--p)) * var(--travel, 12vh)));
     mask-image: linear-gradient(to bottom, #000 calc(var(--edge) - 12%), transparent var(--edge));
   }
-  /* The threshold. At every takeover chapter but About (which stays calm as
-     the release after the work), that is Hackathons, Experience, and Ventures, the chapter title
-     is an oversized object on the incoming surface: its ink starts at
-     --title-open times its final size, low on the surface and spanning most
-     of the content width, on a plane tilted back a few degrees, and over the
-     takeover it shrinks into its heading box, rises into its baseline, and
-     the plane settles flat. Once the title has mostly resolved the rule under
-     the label row is drawn from the left and the labels rise onto it, and the
-     content beneath the title is unmasked by a soft edge sweeping down from
-     the last part of the takeover (THRESHOLD_OPEN_FROM in reveal.ts), so the
-     events read consecutively. Only the ink
-     and the planes transform; the heading and the entry keep their boxes, so
-     anchors and measurements never depend on the arriving geometry. */
-  .chapter[data-takeover]:not(.about) {
-    --t: var(--takeover, 1);
-    --title-open: 2;
+
+  /* The threshold. At Hackathons, Experience, and Ventures the chapter title
+     is an oversized object on the incoming surface. The tracker writes
+     --threshold on the chapter: 0 while the chapter's top edge is below 68%
+     of the viewport, so the opening composition holds while the surface gains
+     screen presence, 1 once the edge reaches 18%, well before a chapter link
+     lands it on the header, linear in between. At 0 the heading's ink stands
+     at --title-open times its final size, low on the surface and spanning
+     most of the content width, seen through a shallow horizontal aperture
+     cut in the heading's own box that crops the top and foot of the letters;
+     the plane carrying the label row and the heading is tilted back by
+     --tilt. As the threshold resolves the aperture opens past the whole
+     glyphs, the ink shrinks into the heading box and rises into its
+     baseline, the plane settles flat, the rule under the label row is drawn
+     from the left and the labels rise onto it (the factual text is never
+     clipped), and last the content beneath the title is unmasked by a soft
+     sweeping edge. Only the ink and the planes transform; the heading and
+     the entry keep their boxes, so anchors and measurements never depend on
+     the arriving geometry. */
+  .chapter[data-phase='threshold'] {
+    --t: var(--threshold, 1);
+    --title-open: 1.6;
     --tilt: 5deg;
-    --rule-draw: clamp(0, calc((var(--t) - 0.35) / 0.45), 1);
-    --label: clamp(0, calc((var(--t) - 0.5) / 0.5), 1);
-    --open: clamp(0, calc((var(--t) - 0.45) / 0.55), 1);
+    --aperture: min(1, calc(var(--t) / 0.55));
+    --rule-draw: clamp(0, calc((var(--t) - 0.3) / 0.45), 1);
+    --label: clamp(0, calc((var(--t) - 0.45) / 0.5), 1);
+    --open: clamp(0, calc((var(--t) - 0.4) / 0.6), 1);
   }
-  .chapter[data-takeover]:not(.about) .chapter__entry {
+  /* Under a threshold the first planes follow the title: they are unmasked
+     over the last part of the phase, once the title has mostly resolved. */
+  .chapter[data-phase='threshold'] .plane {
+    --p: var(--open);
+  }
+  .chapter[data-phase='threshold'] .chapter__entry {
     perspective: 1400px;
     perspective-origin: 50% 100%;
   }
-  .chapter[data-takeover]:not(.about) .chapter__threshold {
+  .chapter[data-phase='threshold'] .chapter__threshold {
     transform-origin: 50% 100%;
     transform: rotateX(calc((1 - var(--t)) * var(--tilt)));
   }
-  /* The rule under the label row is drawn from the left; the labels rise onto it. */
-  .chapter[data-takeover]:not(.about) .chapter__label {
+  .chapter[data-phase='threshold'] .chapter__label {
     position: relative;
     border-bottom-color: transparent;
   }
-  .chapter[data-takeover]:not(.about) .chapter__label::after {
+  .chapter[data-phase='threshold'] .chapter__label::after {
     content: '';
     position: absolute;
     left: 0;
@@ -366,51 +380,58 @@
     transform-origin: left center;
     transform: scaleX(var(--rule-draw));
   }
-  .chapter[data-takeover]:not(.about) .chapter__label > .label {
+  .chapter[data-phase='threshold'] .chapter__label > .label {
     transform: translateY(calc((1 - var(--label)) * 8px));
     opacity: var(--label);
   }
-  .chapter[data-takeover]:not(.about) .chapter__title-ink {
-    transform-origin: left bottom;
-    transform: translateY(calc((1 - var(--t)) * 5vh)) scale(calc(var(--title-open) - (var(--title-open) - 1) * var(--t)));
+  /* The aperture: a slot through the heading's box, 10% in from its top and
+     8% past its foot at the start, opening beyond the oversized ink by the
+     time the ink has shrunk enough for whole letters to matter. */
+  .chapter[data-phase='threshold'] .chapter__title {
+    clip-path: inset(calc(10% - var(--aperture) * 70%) -4% calc(-8% - var(--aperture) * 50%) -2%);
   }
-  .chapter[data-takeover]:not(.about) .chapter__below {
+  .chapter[data-phase='threshold'] .chapter__title-ink {
+    transform-origin: left bottom;
+    transform: translateY(calc((1 - var(--t)) * 6vh)) scale(calc(var(--title-open) - (var(--title-open) - 1) * var(--t)));
+  }
+  .chapter[data-phase='threshold'] .chapter__below {
     --edge: calc(var(--open) * 112%);
     mask-image: linear-gradient(to bottom, #000 calc(var(--edge) - 12%), transparent var(--edge));
   }
   /* Focus reaches the content before the mask opens; it is never hidden behind it. */
-  .chapter[data-takeover]:not(.about) .chapter__below:focus-within,
+  .chapter[data-phase='threshold'] .chapter__below:focus-within,
   .plane:focus-within {
     mask-image: none;
   }
   /* Compositing is promoted only while the threshold is in motion. */
-  .chapter[data-takeover]:not(.about)[data-takeover-state='arriving'] .chapter__threshold,
-  .chapter[data-takeover]:not(.about)[data-takeover-state='arriving'] .chapter__title-ink {
+  .chapter[data-threshold-state='arriving'] .chapter__threshold,
+  .chapter[data-threshold-state='arriving'] .chapter__title-ink {
     will-change: transform;
   }
-  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__threshold,
-  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__title-ink,
-  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__label > .label {
+  .chapter[data-threshold-state='settled'] .chapter__threshold,
+  .chapter[data-threshold-state='settled'] .chapter__title-ink,
+  .chapter[data-threshold-state='settled'] .chapter__label > .label {
     transform: none;
   }
-  .chapter[data-takeover]:not(.about)[data-takeover-state='settled'] .chapter__below,
-  .chapter[data-takeover][data-takeover-state='settled'] .plane {
+  .chapter[data-threshold-state='settled'] .chapter__title {
+    clip-path: none;
+  }
+  .chapter[data-threshold-state='settled'] .chapter__below,
+  .chapter[data-threshold-state='settled'] .plane {
     mask-image: none;
   }
-  @media (max-width: 1279px) {
-    .chapter[data-takeover]:not(.about) {
-      --title-open: 1.6;
-    }
-  }
+  /* Phones: the ten letters of HACKATHONS already fill the column at their
+     final size, so the oversized state is modest and the aperture carries
+     the event; no perspective. */
   @media (max-width: 767px) {
-    .chapter[data-takeover]:not(.about) {
-      --title-open: 1.28;
+    .chapter[data-phase='threshold'] {
+      --title-open: 1.15;
       --tilt: 0deg;
     }
   }
   @media (max-width: 359px) {
-    .chapter[data-takeover]:not(.about) {
-      --title-open: 1.2;
+    .chapter[data-phase='threshold'] {
+      --title-open: 1.1;
     }
   }
   /* The media plane of the chapter beneath sinks back as the next surface

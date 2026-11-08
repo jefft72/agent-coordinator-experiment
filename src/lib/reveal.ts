@@ -3,11 +3,12 @@
  *
  * Every element with data-reveal gets a --reveal custom property from 0 to 1
  * as its top edge travels from the bottom of the viewport into the reading
- * zone; every chapter with data-takeover gets --takeover and a
- * data-takeover-state on itself and writes --covered on the element it rises
- * over; every element with data-progress
+ * zone; every chapter with data-takeover gets --takeover on itself and writes
+ * --covered on the element it rises over; every element with data-progress
  * gets --progress from 0 to 1 as it passes the reading line, the position of
- * the reader within it. The values are pure functions of
+ * the reader within it; every element with data-phase drives one named,
+ * linear, holding event (see PHASES) written as --<name> and
+ * data-<name>-state on its scope. The values are pure functions of
  * the scroll position, so the motion plays forward on the way down and in
  * reverse on the way back up, and nothing is ever left hidden. The CSS reads
  * the variables with the settled value as fallback, so an element shows in
@@ -18,18 +19,26 @@
 
 /** How far into the viewport the top edge travels before an element is settled, as a fraction of the viewport height. */
 export const REVEAL_SPAN = 0.42;
+/** The takeover runs while the chapter's top edge travels this fraction of the viewport. */
+export const TAKEOVER_SPAN = 0.7;
+
 /**
- * The takeover runs while the chapter's top edge travels this fraction of the
- * viewport: the chapter threshold opens from its oversized title into the
- * reading composition over this distance, and a chapter link, which lands the
- * top edge on the header, always arrives settled.
+ * A phase is a linear, dedicated progress for one visual event, measured on
+ * a stable element: 0 while that element's top edge is below `from` of the
+ * viewport height (the event holds its opening composition), 1 once the edge
+ * has risen to `to` (the event has settled), linear in between, and never
+ * eased, because the event is read as a position. Unlike an arrival, a phase
+ * can hold: the threshold keeps its oversized title until the chapter has
+ * substantial screen presence and resolves well before a chapter link lands
+ * the top edge on the header; the media poster stays broad until most of the
+ * actual picture is visible and retreats into its column before it is read.
  */
-export const TAKEOVER_SPAN = 0.55;
-/**
- * Within a threshold, the content beneath the title is unmasked over the last
- * part of the takeover, once the title has mostly resolved.
- */
-export const THRESHOLD_OPEN_FROM = 0.45;
+export const PHASES = {
+  threshold: { from: 0.68, to: 0.18 },
+  media: { from: 0.6, to: 0.22 },
+} as const;
+export type PhaseName = keyof typeof PHASES;
+
 /**
  * The reading line, as a fraction of the viewport height from the top: where
  * an arriving element has settled, so the line at which a role enters the
@@ -70,6 +79,16 @@ export function readingProgress(top: number, height: number, viewport: number): 
   return clamp01((line - top) / Math.max(1, height));
 }
 
+/**
+ * Linear progress of a phase for an element whose top edge is `top` pixels
+ * from the top of a `viewport`-tall window.
+ */
+export function phaseProgress(top: number, viewport: number, phase: { from: number; to: number }): number {
+  const start = viewport * phase.from;
+  const distance = Math.max(1, viewport * (phase.from - phase.to));
+  return clamp01((start - top) / distance);
+}
+
 export type RevealState = 'pending' | 'arriving' | 'settled';
 
 export function revealState(progress: number): RevealState {
@@ -85,12 +104,23 @@ export function installRevealTracker(): () => void {
   const reveals = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
   const takeovers = Array.from(document.querySelectorAll<HTMLElement>('[data-takeover]'));
   const progresses = Array.from(document.querySelectorAll<HTMLElement>('[data-progress]'));
-  if (reveals.length === 0 && takeovers.length === 0 && progresses.length === 0) return () => undefined;
+  // A phase is measured on the element and written on its scope: the element
+  // itself, or the closest [data-phase-scope] ancestor, so the siblings that
+  // share the event (a spread's title beside its picture) inherit the value.
+  const phases = Array.from(document.querySelectorAll<HTMLElement>('[data-phase]')).flatMap((element) => {
+    const name = element.dataset.phase as PhaseName;
+    const phase = PHASES[name];
+    if (!phase) return [];
+    const scope = element.closest<HTMLElement>('[data-phase-scope]') ?? element;
+    return [{ element, name, phase, scope }];
+  });
+  if (reveals.length === 0 && takeovers.length === 0 && progresses.length === 0 && phases.length === 0) return () => undefined;
 
   const reduced = window.matchMedia(REDUCED);
   const written = new Map<HTMLElement, number>();
   // A role article is both revealed and read, so its two values are tracked apart.
   const read = new Map<HTMLElement, number>();
+  const phased = new Map<HTMLElement, number>();
   let enabled = false;
   let disposed = false;
   let frame = 0;
@@ -110,10 +140,7 @@ export function installRevealTracker(): () => void {
       element.style.setProperty('--reveal', eased.toFixed(3));
     }
     for (const chapter of takeovers) {
-      const linear = progressFor(chapter.getBoundingClientRect().top, vh, readSpan(chapter, TAKEOVER_SPAN));
-      const state = revealState(linear);
-      if (chapter.dataset.takeoverState !== state) chapter.dataset.takeoverState = state;
-      const eased = easeOut(linear);
+      const eased = easeOut(progressFor(chapter.getBoundingClientRect().top, vh, readSpan(chapter, TAKEOVER_SPAN)));
       chapter.style.setProperty('--takeover', eased.toFixed(3));
       const previous = chapter.previousElementSibling;
       if (previous instanceof HTMLElement) previous.style.setProperty('--covered', eased.toFixed(3));
@@ -125,6 +152,15 @@ export function installRevealTracker(): () => void {
       if (last !== undefined && Math.abs(last - progress) < 0.0015) continue;
       read.set(element, progress);
       element.style.setProperty('--progress', progress.toFixed(3));
+    }
+    for (const { element, name, phase, scope } of phases) {
+      const progress = phaseProgress(element.getBoundingClientRect().top, vh, phase);
+      const state = revealState(progress);
+      if (scope.dataset[`${name}State`] !== state) scope.dataset[`${name}State`] = state;
+      const last = phased.get(element);
+      if (last !== undefined && Math.abs(last - progress) < 0.0015) continue;
+      phased.set(element, progress);
+      scope.style.setProperty(`--${name}`, progress.toFixed(3));
     }
   };
   const schedule = () => {
@@ -141,13 +177,17 @@ export function installRevealTracker(): () => void {
     }
     for (const chapter of takeovers) {
       chapter.style.removeProperty('--takeover');
-      delete chapter.dataset.takeoverState;
       const previous = chapter.previousElementSibling;
       if (previous instanceof HTMLElement) previous.style.removeProperty('--covered');
     }
     for (const element of progresses) element.style.removeProperty('--progress');
+    for (const { name, scope } of phases) {
+      scope.style.removeProperty(`--${name}`);
+      delete scope.dataset[`${name}State`];
+    }
     written.clear();
     read.clear();
+    phased.clear();
   };
 
   const enable = () => {

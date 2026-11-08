@@ -36,6 +36,7 @@ export function Experience() {
       data-zone="experience"
       data-chapter="experience"
       data-takeover=""
+      data-phase="threshold"
       aria-labelledby="experience-heading"
     >
       <div className="chapter__inner">

@@ -515,18 +515,26 @@ test.describe('opening', () => {
       });
       await page.waitForTimeout(200);
     };
+    // The heading's own box is never transformed; the threshold moves its ink and cuts its aperture.
     const read = () =>
       page.evaluate(() => ({
         takeover: document.getElementById('experience')!.style.getPropertyValue('--takeover'),
+        threshold: document.getElementById('experience')!.style.getPropertyValue('--threshold'),
         title: getComputedStyle(document.getElementById('experience-heading')!).transform,
+        ink: getComputedStyle(document.querySelector('#experience-heading .chapter__title-ink')!).transform,
+        aperture: getComputedStyle(document.getElementById('experience-heading')!).clipPath,
         written: document.querySelectorAll('[data-reveal][style*="--reveal"]').length,
         openingPosition: getComputedStyle(document.getElementById('opening')!).position,
       }));
+    const flat = /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/;
     await placeExperience();
     let state = await read();
     expect(state.takeover).toBe('');
+    expect(state.threshold).toBe('');
     expect(state.written).toBe(0);
-    expect(state.title).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(state.title).toMatch(flat);
+    expect(state.ink).toMatch(flat);
+    expect(state.aperture).toBe('none');
     expect(state.openingPosition).not.toBe('sticky');
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -534,16 +542,22 @@ test.describe('opening', () => {
     state = await read();
     expect(Number(state.takeover)).toBeGreaterThan(0);
     expect(Number(state.takeover)).toBeLessThan(1);
+    expect(state.threshold).not.toBe('');
     expect(state.written).toBeGreaterThan(0);
-    expect(state.title).not.toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(state.title).toMatch(flat);
+    expect(state.ink).not.toMatch(flat);
+    expect(state.aperture).toMatch(/^inset\(/);
     expect(state.openingPosition).toBe('sticky');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(200);
     state = await read();
     expect(state.takeover).toBe('');
+    expect(state.threshold).toBe('');
     expect(state.written).toBe(0);
-    expect(state.title).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(state.title).toMatch(flat);
+    expect(state.ink).toMatch(flat);
+    expect(state.aperture).toBe('none');
     expect(state.openingPosition).not.toBe('sticky');
   });
 

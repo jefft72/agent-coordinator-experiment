@@ -41,10 +41,12 @@ interface SpreadProps {
 }
 
 /**
- * One authored spread: the title and award enter from the text side, the real
- * media holds the other side at its real aspect ratio, the contribution
- * controls reveal Jeffrey's work in a reserved area, and the selected
- * contribution highlights its steps in the labelled flow under the media.
+ * One authored spread: the real media arrives as a broad poster and turns
+ * into its column, then the title and award enter from the text side, the
+ * contribution controls reveal Jeffrey's work in a reserved area, and the
+ * selected contribution highlights its steps in the labelled flow under the
+ * media. The media figure is the measured element of the spread's media
+ * phase and the article is its scope, so the head reads the same progress.
  * Everything is in document order, so the article reads completely without
  * the controls.
  */
@@ -65,6 +67,7 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
       data-chapter={zone ? 'hackathons' : undefined}
       data-reveal=""
       data-reveal-span="0.8"
+      data-phase-scope=""
       aria-labelledby={titleId}
     >
       <div className="chapter__inner spread__grid">
@@ -82,7 +85,9 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
           </ul>
         </header>
 
-        {evidence ? <Media className={media === 'left' ? 'spread__media recedes' : 'spread__media'} item={evidence} eager={eager} /> : null}
+        {evidence ? (
+          <Media className={media === 'left' ? 'spread__media recedes' : 'spread__media'} item={evidence} eager={eager} phase="media" />
+        ) : null}
 
         <div className="spread__contrib arrive" data-reveal="">
           <ContributionTabs project={project.id} contributions={project.contributions} onSelect={setSelected} />
@@ -120,10 +125,10 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
  * OpenCraft reverses the balance on the forest surface.
  *
  * The chapter is the first threshold: it rises over the pinned opening during
- * the handoff, and its takeover runs over 0.85 of the viewport, so the
- * oversized title resolves into the heading just before the laptop is
- * covered, and a chapter link, which lands the top edge on the header, always
- * shows the settled composition.
+ * the handoff, and its threshold phase holds the oversized title until the
+ * chapter has risen a third of the way, then resolves it into the heading
+ * before the laptop is covered, so a chapter link, which lands the top edge
+ * on the header, always shows the settled composition.
  */
 export function Hackathons() {
   const [animalabs, opencraft] = hackathonProjects;
@@ -134,8 +139,7 @@ export function Hackathons() {
       data-testid="chapter-hackathons"
       data-zone="hackathons"
       data-chapter="hackathons"
-      data-takeover=""
-      data-reveal-span="0.85"
+      data-phase="threshold"
       aria-labelledby="hackathons-heading"
     >
       <div className="chapter__inner">

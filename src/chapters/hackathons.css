@@ -54,32 +54,34 @@
   padding-top: 112px;
 }
 
-/* Arrival. The real picture arrives first as a broad poster: on its own plane
-   inside the stable media figure it stands at --poster times its final size,
-   hinged on the spread's outer edge, so it reaches across the whole spread
-   while the spread's top third rises into view. Then, over the retreat (the
-   eased reveal from 0.66 to 0.93, the top edge travelling from about two
-   thirds down the viewport to the upper third), it turns on that edge, up to
-   12 degrees at the middle of the retreat with a restrained shadow along the
-   hinge, while shrinking into its column and its letterbox mask opening, and
-   lands flat, undistorted, at its real aspect ratio over its caption. Only
-   once the poster has mostly retreated does the title block slide in from
-   the text side, and inside that window the recognition arrives as one
-   movement with the proof: the award rule draws from the text side toward
-   the picture while the award titles settle eight pixels down into their
-   baseline, so every title is fully readable before the summary beneath it
-   reaches the reading zone. The spread's reveal span is 0.8 of the viewport.
-   OpenCraft mirrors every direction. The lower parts arrive on their own. */
+/* Arrival. The spread's media phase is measured on the stable media figure
+   and written on the article as --media: 0 while the figure's top edge is
+   below 60% of the viewport, 1 once it reaches 22%, linear in between. At 0
+   the real picture, on its own plane inside the figure, stands as a broad
+   poster at --poster times its final size, hinged on the spread's outer
+   edge, so it reaches across the spread toward the text column, under a
+   letterbox mask. Over the phase it turns on that edge, up to 12 degrees at
+   the middle with a restrained shadow along the hinge, shrinks into its
+   column, its mask opens, and it lands flat, undistorted, at its real aspect
+   ratio over its caption. The title block slides in from the text side as
+   the poster vacates that space, above the plane so no readable word is ever
+   covered, and inside that window the recognition arrives as one movement
+   with the proof: the award rule draws from the text side toward the picture
+   while the award titles settle eight pixels down into their baseline, so
+   every title is fully readable before the summary reaches the reading zone.
+   OpenCraft mirrors every direction. The lower parts arrive on their own
+   reveals. */
 @media (prefers-reduced-motion: no-preference) {
   .spread {
-    --r: var(--reveal, 1);
+    --m: var(--media, 1);
     --poster: 1.5;
-    --retreat: clamp(0, calc((var(--r) - 0.66) / 0.27), 1);
-    --turn: sin(calc(var(--retreat) * 180deg));
+    --turn: sin(calc(var(--m) * 180deg));
   }
   .spread__head {
+    position: relative;
+    z-index: 1;
     --slide: -56px;
-    --settle: clamp(0, calc((var(--r) - 0.72) / 0.23), 1);
+    --settle: clamp(0, calc((var(--m) - 0.4) / 0.35), 1);
     transform: translateX(calc((1 - var(--settle)) * var(--slide)));
     opacity: var(--settle);
   }
@@ -87,7 +89,7 @@
     --slide: 56px;
   }
   .spread__head .award {
-    --award: clamp(0, calc((var(--r) - 0.76) / 0.21), 1);
+    --award: clamp(0, calc((var(--m) - 0.45) / 0.3), 1);
   }
   .spread__head .award::before {
     transform: scaleX(var(--award));
@@ -100,6 +102,11 @@
     transform: translateY(calc((1 - var(--award)) * 8px));
     opacity: var(--award);
   }
+  /* Focus reaches the proof link before the poster has vacated the column. */
+  .spread__head:focus-within {
+    transform: none;
+    opacity: 1;
+  }
   .spread__media {
     perspective: 1600px;
     perspective-origin: 100% 50%;
@@ -110,12 +117,12 @@
   .spread__media .media__plane {
     position: relative;
     transform-origin: 100% 0;
-    transform: rotateY(calc(var(--turn) * -12deg)) scale(calc(1 + (1 - var(--retreat)) * (var(--poster) - 1)));
-    clip-path: inset(calc((1 - var(--retreat)) * 12%) 0);
+    transform: rotateY(calc(var(--turn) * -12deg)) scale(calc(1 + (1 - var(--m)) * (var(--poster) - 1)));
+    clip-path: inset(calc((1 - var(--m)) * 12%) 0);
   }
   .spread--media-left .spread__media .media__plane {
     transform-origin: 0 0;
-    transform: rotateY(calc(var(--turn) * 12deg)) scale(calc(1 + (1 - var(--retreat)) * (var(--poster) - 1)));
+    transform: rotateY(calc(var(--turn) * 12deg)) scale(calc(1 + (1 - var(--m)) * (var(--poster) - 1)));
   }
   /* The shadow along the hinge while the plane is turned. */
   .spread__media .media__plane::after {
@@ -129,18 +136,33 @@
   .spread--media-left .spread__media .media__plane::after {
     background: linear-gradient(to right, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0) 55%);
   }
-  .spread[data-reveal-state='arriving'] .media__plane {
+  .spread[data-media-state='arriving'] .media__plane {
     will-change: transform;
   }
-  .spread[data-reveal-state='settled'] .media__plane {
+  .spread[data-media-state='settled'] .media__plane {
     transform: none;
     clip-path: none;
   }
-  .spread[data-reveal-state='settled'] .media__plane::after {
+  .spread[data-media-state='settled'] .media__plane::after {
     display: none;
   }
+  /* The caption belongs to the settled evidence panel, not the poster. */
   .spread__media figcaption {
-    opacity: var(--retreat);
+    opacity: clamp(0, calc((var(--m) - 0.9) / 0.1), 1);
+  }
+}
+
+/* In one column the title block sits above the picture and is read first,
+   so it arrives on the spread's own reveal, ahead of the media phase. */
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .spread {
+    --r: var(--reveal, 1);
+  }
+  .spread__head {
+    --settle: min(1, calc(var(--r) * 1.6));
+  }
+  .spread__head .award {
+    --award: clamp(0, calc((var(--r) - 0.2) / 0.5), 1);
   }
 }
 

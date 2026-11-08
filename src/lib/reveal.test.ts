@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { READING_LINE, REVEAL_SPAN, TAKEOVER_SPAN, easeOut, progressFor, readingProgress, revealState } from './reveal';
+import { PHASES, READING_LINE, REVEAL_SPAN, TAKEOVER_SPAN, easeOut, phaseProgress, progressFor, readingProgress, revealState } from './reveal';
 
 describe('reveal progress', () => {
   it('is 0 while the top edge is at or below the bottom of the viewport', () => {
@@ -65,5 +65,47 @@ describe('reveal progress', () => {
     expect(revealState(0)).toBe('pending');
     expect(revealState(0.3)).toBe('arriving');
     expect(revealState(1)).toBe('settled');
+  });
+});
+
+describe('phase progress', () => {
+  it('holds the opening composition until the edge reaches the phase start, wherever it is below', () => {
+    expect(phaseProgress(900 * PHASES.threshold.from, 900, PHASES.threshold)).toBe(0);
+    expect(phaseProgress(900, 900, PHASES.threshold)).toBe(0);
+    expect(phaseProgress(3000, 900, PHASES.threshold)).toBe(0);
+  });
+
+  it('is linear, not eased, between the start and the end of the phase', () => {
+    const { from, to } = PHASES.threshold;
+    const half = 900 * (from + to) / 2;
+    expect(phaseProgress(half, 900, PHASES.threshold)).toBeCloseTo(0.5, 6);
+    // The brief's gate: with the chapter top at half the viewport the title is still clearly oversized.
+    const atHalf = phaseProgress(450, 900, PHASES.threshold);
+    const scale = 1.6 - 0.6 * atHalf;
+    expect(scale).toBeGreaterThanOrEqual(1.35);
+    expect(scale).toBeLessThanOrEqual(1.45);
+  });
+
+  it('settles before a chapter link lands the edge on the header and stays settled above', () => {
+    for (const header of [84, 66, 78]) {
+      expect(phaseProgress(header, 900, PHASES.threshold)).toBe(1);
+      expect(phaseProgress(header, 700, PHASES.threshold)).toBe(1);
+    }
+    expect(phaseProgress(900 * PHASES.threshold.to, 900, PHASES.threshold)).toBe(1);
+    expect(phaseProgress(-500, 900, PHASES.threshold)).toBe(1);
+  });
+
+  it('keeps the media broad while most of the picture is still arriving and settles it before it is read', () => {
+    expect(phaseProgress(900 * 0.6, 900, PHASES.media)).toBe(0);
+    expect(phaseProgress(900 * 0.45, 900, PHASES.media)).toBeGreaterThan(0.3);
+    expect(phaseProgress(900 * 0.45, 900, PHASES.media)).toBeLessThan(0.5);
+    expect(phaseProgress(900 * 0.22, 900, PHASES.media)).toBe(1);
+    expect(phaseProgress(900 * READING_LINE - 400, 900, PHASES.media)).toBe(1);
+  });
+
+  it('is symmetric in either scroll direction', () => {
+    const down = [700, 600, 500, 400, 300, 200].map((top) => phaseProgress(top, 900, PHASES.threshold));
+    const up = [200, 300, 400, 500, 600, 700].map((top) => phaseProgress(top, 900, PHASES.threshold));
+    expect(up).toEqual([...down].reverse());
   });
 });

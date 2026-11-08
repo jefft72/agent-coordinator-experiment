@@ -6,6 +6,8 @@ export interface MediaProps {
   /** The first spread's media is above the fold on desktop, so it loads eagerly; everything else is lazy. */
   eager?: boolean;
   className?: string;
+  /** Names the phase the reveal tracker measures on this figure, for example "media". */
+  phase?: string;
 }
 
 /**
@@ -14,9 +16,9 @@ export interface MediaProps {
  * the chapters may turn and scale as the reader arrives, while the caption
  * stays flat on the figure.
  */
-export function Media({ item, eager = false, className }: MediaProps) {
+export function Media({ item, eager = false, className, phase }: MediaProps) {
   return (
-    <figure className={className ? `media ${className}` : 'media'}>
+    <figure className={className ? `media ${className}` : 'media'} data-phase={phase}>
       <div className="media__plane">
         <img
           src={withBase(item.src)}

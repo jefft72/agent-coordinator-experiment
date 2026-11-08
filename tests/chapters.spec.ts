@@ -296,17 +296,32 @@ test.describe('chapters', () => {
     }
   });
 
-  test('arrivals and takeovers are scroll-linked, settle in reading position, and reverse on the way back up', async ({ page }) => {
-    const spread = article(page, 'opencraft');
-    const head = spread.locator('.spread__head');
-    const readSpread = () =>
-      spread.evaluate((el) => ({
-        state: el.dataset.revealState,
-        reveal: Number(el.style.getPropertyValue('--reveal')),
-        transform: getComputedStyle(el.querySelector('.spread__head')!).transform,
-        opacity: Number(getComputedStyle(el.querySelector('.spread__head')!).opacity),
-        clip: getComputedStyle(el.querySelector('.spread__media')!).clipPath,
-      }));
+  test('each chapter threshold holds its oversized title, resolves before the heading lands, and never clips the labels', async ({ page }, testInfo) => {
+    const desktop = testInfo.project.name === 'desktop';
+    const readThreshold = (id: string) =>
+      page.evaluate((id) => {
+        const section = document.getElementById(id)!;
+        const heading = document.getElementById(`${id}-heading`)!;
+        const ink = heading.querySelector('.chapter__title-ink') as HTMLElement;
+        const label = section.querySelector('.chapter__label') as HTMLElement;
+        const scale = (transform: string) => {
+          const match = transform.match(/^matrix\(([-\d.e]+),/);
+          return transform === 'none' ? 1 : match ? Number(match[1]) : Number.NaN;
+        };
+        return {
+          threshold: Number(section.style.getPropertyValue('--threshold')),
+          state: section.dataset.thresholdState,
+          scale: scale(getComputedStyle(ink).transform),
+          inkWidth: ink.getBoundingClientRect().width,
+          inkLayoutWidth: ink.offsetWidth,
+          headingWidth: heading.getBoundingClientRect().width,
+          aperture: getComputedStyle(heading).clipPath,
+          plane: getComputedStyle(section.querySelector('.chapter__threshold')!).transform,
+          labelClip: getComputedStyle(label).clipPath,
+          labelOpacity: Array.from(label.querySelectorAll<HTMLElement>('.label')).map((el) => Number(getComputedStyle(el).opacity)),
+          sceneActive: document.querySelector('[data-testid="scene"]')?.getAttribute('data-active'),
+        };
+      }, id);
     const placeTop = async (selector: string, fraction: number) => {
       await page.evaluate(
         ({ selector, fraction }) => {
@@ -317,51 +332,92 @@ test.describe('chapters', () => {
       );
       await page.waitForTimeout(120);
     };
+    const settledTransform = /^(none|matrix\(1, 0, 0, 1, 0, 0\)|matrix3d\(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1\))$/;
+    const open = desktop ? 1.6 : 1.15;
 
-    // Far below the viewport: pending, moved aside, and transparent, but fully in the document.
-    let state = await readSpread();
-    expect(state.state).toBe('pending');
-    expect(state.reveal).toBe(0);
-    expect(state.opacity).toBe(0);
-    expect(state.clip).not.toBe('none');
-    await expect(head).toHaveCount(1);
+    for (const id of ['hackathons', 'experience']) {
+      // Below the start of the phase the opening composition holds: the ink at its oversized scale, seen through
+      // the aperture cut in the heading's box, the labels not yet shown but never clipped.
+      await placeTop(`#${id}`, 0.75);
+      let state = await readThreshold(id);
+      expect(state.state, `${id} holds at top 75%`).toBe('pending');
+      expect(state.threshold).toBe(0);
+      expect(state.scale).toBeCloseTo(open, 2);
+      expect(state.aperture).toMatch(/^inset\(/);
+      expect(state.labelClip).toBe('none');
+      for (const opacity of state.labelOpacity) expect(opacity).toBe(0);
+      if (desktop) expect(state.plane, 'the plane is tilted back while the threshold is open').not.toMatch(settledTransform);
+      if (id === 'hackathons' && desktop) expect(state.sceneActive, 'the laptop is still on screen under the first threshold').toBe('true');
 
-    // Top edge at 85% of the viewport: arriving, part way through its travel.
-    await placeTop('#project-opencraft', 0.85);
-    state = await readSpread();
-    expect(state.state).toBe('arriving');
-    expect(state.reveal).toBeGreaterThan(0);
-    expect(state.reveal).toBeLessThan(1);
-    expect(state.opacity).toBeGreaterThan(0);
-    expect(state.opacity).toBeLessThan(1);
-    expect(state.transform).not.toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    const midway = state.reveal;
+      // Half way up the viewport the title is still clearly oversized, resolving linearly.
+      await placeTop(`#${id}`, 0.5);
+      state = await readThreshold(id);
+      expect(state.state).toBe('arriving');
+      expect(state.threshold).toBeCloseTo((0.68 - 0.5) / (0.68 - 0.18), 2);
+      if (desktop) {
+        expect(state.scale).toBeGreaterThanOrEqual(1.35);
+        expect(state.scale).toBeLessThanOrEqual(1.45);
+      } else {
+        expect(state.scale).toBeGreaterThan(1.05);
+        expect(state.scale).toBeLessThan(1.15);
+      }
+      expect(state.inkWidth / state.inkLayoutWidth, 'the ink is drawn wider than its layout box').toBeCloseTo(state.scale, 1);
+      expect(state.inkWidth, 'the oversized ink stays inside the heading box width').toBeLessThanOrEqual(state.headingWidth + 1);
+      const midway = state.threshold;
 
-    // In the reading zone: settled, no transform, no clip, full opacity.
-    await placeTop('#project-opencraft', 0.15);
-    state = await readSpread();
-    expect(state.state).toBe('settled');
-    expect(state.reveal).toBe(1);
-    expect(state.opacity).toBe(1);
-    expect(state.transform).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    expect(state.clip).toMatch(/^(none|inset\(0(px|%)? 0(px|%)? 0(px|%)? 0(px|%)?\))$/);
-    await expect(head.locator('h3')).toBeVisible();
+      // At the top fifth of the viewport the heading is final: flat, whole letters, labels readable.
+      await placeTop(`#${id}`, 0.15);
+      state = await readThreshold(id);
+      expect(state.state).toBe('settled');
+      expect(state.threshold).toBe(1);
+      expect(state.scale).toBe(1);
+      expect(state.aperture).toBe('none');
+      expect(state.plane).toMatch(settledTransform);
+      for (const opacity of state.labelOpacity) expect(opacity).toBe(1);
 
-    // Back up to the same position: the same intermediate value, so the motion is reversible.
-    await placeTop('#project-opencraft', 0.85);
-    state = await readSpread();
-    expect(state.state).toBe('arriving');
-    expect(state.reveal).toBeCloseTo(midway, 2);
+      // The chapter link lands on the settled composition, and the way back up reverses the same values.
+      await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await page.waitForTimeout(120);
+      state = await readThreshold(id);
+      expect(state.state, `#${id} lands settled`).toBe('settled');
+      await placeTop(`#${id}`, 0.5);
+      state = await readThreshold(id);
+      expect(state.threshold).toBeCloseTo(midway, 2);
+    }
 
-    // The Experience takeover: its surface rising writes --takeover on itself and --covered on the chapter
-    // beneath; only the OpenCraft media plane recedes, and every word of the outgoing spread stays opaque.
+    // Focus reaches content under the mask before it opens: the index link is unmasked while it holds focus.
+    await placeTop('#hackathons', 0.6);
+    const masked = () => page.evaluate(() => getComputedStyle(document.querySelector('#hackathons .chapter__below')!).maskImage);
+    expect(await masked()).not.toBe('none');
+    await page.locator('#hackathons .hack__index-name').first().evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    expect(await masked()).toBe('none');
+    await page.keyboard.press('Escape');
+    await page.locator('#hackathons .hack__index-name').first().evaluate((el) => (el as HTMLElement).blur());
+    expect(await masked()).not.toBe('none');
+  });
+
+  test('the Experience takeover still covers the held media while its threshold resolves and the first role follows', async ({ page }) => {
+    const placeTop = async (selector: string, fraction: number) => {
+      await page.evaluate(
+        ({ selector, fraction }) => {
+          const top = document.querySelector(selector)!.getBoundingClientRect().top + window.scrollY;
+          window.scrollTo({ top: top - window.innerHeight * fraction, behavior: 'instant' });
+        },
+        { selector, fraction },
+      );
+      await page.waitForTimeout(120);
+    };
+    const settledTransform = /^(none|matrix\(1, 0, 0, 1, 0, 0\)|matrix3d\(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1\))$/;
+    // The surface rising writes --takeover on itself and --covered on the chapter beneath; only the OpenCraft
+    // media plane recedes, and every word of the outgoing spread stays opaque.
     await placeTop('#experience', 0.65);
     const takeover = await page.evaluate(() => {
       const opaque = (selector: string) => Number(getComputedStyle(document.querySelector(selector)!).opacity);
       return {
         takeover: Number(document.getElementById('experience')!.style.getPropertyValue('--takeover')),
         covered: Number(document.getElementById('hackathons')!.style.getPropertyValue('--covered')),
-        title: getComputedStyle(document.getElementById('experience-heading')!).transform,
+        heading: getComputedStyle(document.getElementById('experience-heading')!).transform,
+        ink: getComputedStyle(document.querySelector('#experience-heading .chapter__title-ink')!).transform,
         recedes: getComputedStyle(document.querySelector('#project-opencraft .recedes')!).transform,
         recedesIsMedia: document.querySelector('#project-opencraft .recedes')!.classList.contains('spread__media'),
         mediaOpacity: opaque('#project-opencraft .recedes'),
@@ -371,31 +427,137 @@ test.describe('chapters', () => {
           opaque('#project-opencraft .spread__proof'),
           opaque('#project-opencraft .spread__head'),
         ],
+        firstRole: getComputedStyle(document.querySelector('[data-testid="project-judi"] .project__lead')!).maskImage,
       };
     });
     expect(takeover.takeover).toBeGreaterThan(0);
     expect(takeover.takeover).toBeLessThan(1);
     expect(takeover.covered).toBeCloseTo(takeover.takeover, 3);
-    expect(takeover.title).not.toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(takeover.heading, 'the heading box itself is never transformed').toMatch(settledTransform);
+    expect(takeover.ink).not.toMatch(settledTransform);
     expect(takeover.recedesIsMedia).toBe(true);
-    expect(takeover.recedes).not.toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(takeover.recedes).not.toMatch(settledTransform);
     expect(takeover.mediaOpacity).toBe(1);
     expect(takeover.textOpacity).toEqual([1, 1, 1, 1]);
+    expect(takeover.firstRole, 'the first role is still masked while the title resolves').not.toBe('none');
     await placeTop('#experience', 0.05);
     const settled = await page.evaluate(() => ({
       takeover: Number(document.getElementById('experience')!.style.getPropertyValue('--takeover')),
-      title: getComputedStyle(document.getElementById('experience-heading')!).transform,
+      ink: getComputedStyle(document.querySelector('#experience-heading .chapter__title-ink')!).transform,
       lead: getComputedStyle(document.querySelector('[data-testid="project-judi"] .project__lead')!).transform,
+      leadMask: getComputedStyle(document.querySelector('[data-testid="project-judi"] .project__lead')!).maskImage,
     }));
     expect(settled.takeover).toBe(1);
-    expect(settled.title).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    expect(settled.lead).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(settled.ink).toMatch(settledTransform);
+    expect(settled.lead).toMatch(settledTransform);
+    expect(settled.leadMask).toBe('none');
     for (const id of ['ventures', 'about']) {
       await expect(page.locator(`#${id}`)).toHaveAttribute('data-takeover', '');
     }
   });
 
-  test('each award arrives as one movement with its media: the rule draws and the titles settle before the summary is read', async ({ page }) => {
+  test('each hackathon picture arrives as a broad poster measured on its figure, turns on the outer edge, and lands flat before it is read', async ({ page }, testInfo) => {
+    const desktop = testInfo.project.name === 'desktop';
+    const readMedia = (id: string) =>
+      page.evaluate((id) => {
+        const spread = document.getElementById(`project-${id}`)!;
+        const figure = spread.querySelector('.spread__media') as HTMLElement;
+        const plane = figure.querySelector('.media__plane') as HTMLElement;
+        const img = figure.querySelector('img') as HTMLImageElement;
+        const head = spread.querySelector('.spread__head') as HTMLElement;
+        const transform = getComputedStyle(plane).transform;
+        const m = transform.match(/^matrix3d\(([^)]+)\)$/)?.[1].split(',').map(Number);
+        const m2 = transform.match(/^matrix\(([^)]+)\)$/)?.[1].split(',').map(Number);
+        return {
+          media: Number(spread.style.getPropertyValue('--media')),
+          state: spread.dataset.mediaState,
+          transform,
+          scale: transform === 'none' ? 1 : m ? m[0] : m2 ? m2[0] : Number.NaN,
+          // The third column of a Y rotation: non-zero only while the plane is turned.
+          turn: m ? m[8] : 0,
+          origin: getComputedStyle(plane).transformOrigin,
+          clip: getComputedStyle(plane).clipPath,
+          figureRect: figure.getBoundingClientRect().toJSON(),
+          planeRect: plane.getBoundingClientRect().toJSON(),
+          imgRect: img.getBoundingClientRect().toJSON(),
+          headRect: head.getBoundingClientRect().toJSON(),
+          headOpacity: Number(getComputedStyle(head).opacity),
+          captionOpacity: Number(getComputedStyle(figure.querySelector('figcaption')!).opacity),
+          figureTop: figure.getBoundingClientRect().top / window.innerHeight,
+        };
+      }, id);
+    const placeMediaTop = async (id: string, fraction: number) => {
+      await page.evaluate(
+        ({ id, fraction }) => {
+          const top = document.querySelector(`#project-${id} .spread__media`)!.getBoundingClientRect().top + window.scrollY;
+          window.scrollTo({ top: top - window.innerHeight * fraction, behavior: 'instant' });
+        },
+        { id, fraction },
+      );
+      await page.waitForTimeout(120);
+    };
+    const poster = desktop ? 1.5 : 1.18;
+
+    // With the figure's top edge below 60% of the viewport the poster holds: the plane well over its column width.
+    await placeMediaTop('animalabs', 0.65);
+    let state = await readMedia('animalabs');
+    expect(state.state).toBe('pending');
+    expect(state.media).toBe(0);
+    expect(state.scale).toBeCloseTo(poster, 2);
+    expect(state.planeRect.width / state.figureRect.width, 'the poster reaches far beyond its column').toBeGreaterThan(poster - 0.05);
+    expect(state.clip).not.toBe('none');
+    expect(state.captionOpacity).toBe(0);
+    if (desktop) {
+      // The poster reaches toward the text column, which is not yet shown, so no readable word is covered.
+      expect(state.planeRect.x, 'the poster extends past the gap toward the title column').toBeLessThan(state.figureRect.x - 100);
+      expect(state.planeRect.x).toBeLessThan(state.headRect.x + state.headRect.width);
+      expect(state.headOpacity).toBe(0);
+    } else {
+      // In one column the title block above the picture is already read.
+      expect(state.headOpacity).toBe(1);
+    }
+
+    // Midway the plane is turned on its outer edge and shrinking.
+    await placeMediaTop('animalabs', 0.45);
+    state = await readMedia('animalabs');
+    expect(state.state).toBe('arriving');
+    expect(state.media).toBeCloseTo((0.6 - 0.45) / (0.6 - 0.22), 2);
+    expect(state.turn, 'the AnimaLabs plane is turned').not.toBe(0);
+    expect(state.scale).toBeGreaterThan(1.05);
+    expect(state.scale).toBeLessThan(poster);
+    expect(state.origin).toMatch(/^[\d.]+px 0px/);
+    expect(Math.round(Number(state.origin.split(' ')[0].replace('px', '')))).toBe(Math.round(state.figureRect.width));
+    const midway = state;
+
+    // Settled before it is read: flat, unclipped, at its real aspect ratio inside the figure, with its caption.
+    await placeMediaTop('animalabs', 0.2);
+    state = await readMedia('animalabs');
+    expect(state.state).toBe('settled');
+    expect(state.media).toBe(1);
+    expect(state.transform).toBe('none');
+    expect(state.clip).toBe('none');
+    expect(Math.abs(state.imgRect.width - state.figureRect.width)).toBeLessThanOrEqual(1);
+    expect(state.imgRect.width / state.imgRect.height).toBeCloseTo(16 / 9, 1);
+    expect(state.captionOpacity).toBe(1);
+    expect(state.headOpacity).toBe(1);
+
+    // Reversible: the same position gives the same value on the way back up.
+    await placeMediaTop('animalabs', 0.45);
+    state = await readMedia('animalabs');
+    expect(state.media).toBeCloseTo(midway.media, 2);
+    expect(state.turn).toBeCloseTo(midway.turn, 3);
+
+    // OpenCraft answers from the left: hinged on its left edge, turning the other way.
+    await placeMediaTop('opencraft', 0.45);
+    state = await readMedia('opencraft');
+    expect(state.state).toBe('arriving');
+    expect(state.origin).toMatch(/^0px 0px/);
+    expect(Math.sign(state.turn)).toBe(-Math.sign(midway.turn));
+    expect(state.turn).not.toBe(0);
+  });
+
+  test('each award arrives as one movement with its media: the rule draws and the titles settle before the summary is read', async ({ page }, testInfo) => {
+    const desktop = testInfo.project.name === 'desktop';
     const vh = page.viewportSize()?.height ?? 0;
     const readAward = (id: string) =>
       page.evaluate((id) => {
@@ -410,11 +572,10 @@ test.describe('chapters', () => {
           return { opacity: Number(style.opacity), transform: style.transform, text: li.textContent ?? '' };
         });
         return {
-          reveal: Number(spread.style.getPropertyValue('--reveal')),
           rule: scale(getComputedStyle(award, '::before').transform),
           ruleOrigin: getComputedStyle(award, '::before').transformOrigin,
           titles,
-          clip: getComputedStyle(spread.querySelector('.spread__media')!).clipPath,
+          plane: getComputedStyle(spread.querySelector('.media__plane')!).transform,
           summaryTop: spread.querySelector('.spread__summary')!.getBoundingClientRect().top,
         };
       }, id);
@@ -429,30 +590,34 @@ test.describe('chapters', () => {
       await page.waitForTimeout(120);
     };
     const settledTransform = /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/;
+    // On desktop the recognition follows the media phase, so it is sampled against the figure; in one column
+    // the title block is above the picture and follows the spread's own reveal.
+    const early: [string, number] = desktop ? ['#project-animalabs .spread__media', 0.62] : ['#project-animalabs', 0.95];
+    const mid: [string, number] = desktop ? ['#project-animalabs .spread__media', 0.4] : ['#project-animalabs', 0.8];
+    const midOpencraft: [string, number] = desktop ? ['#project-opencraft .spread__media', 0.4] : ['#project-opencraft', 0.8];
 
-    // Just inside the viewport: the proof has started opening but the recognition has not yet begun.
-    await placeTop('#project-animalabs', 0.95);
+    // Early: the poster is on its way but the recognition has not yet begun.
+    await placeTop(...early);
     let state = await readAward('animalabs');
-    expect(state.reveal).toBeGreaterThan(0);
     expect(state.rule).toBeCloseTo(0, 2);
     for (const title of state.titles) expect(title.opacity).toBe(0);
 
-    // Part way: the rule is drawing from the text side, the titles are settling, and the crop is still opening.
-    await placeTop('#project-animalabs', 0.8);
+    // Part way: the rule is drawing from the text side, the titles are settling, and the picture is still turning.
+    await placeTop(...mid);
     state = await readAward('animalabs');
-    expect(state.rule).toBeGreaterThan(0.2);
-    expect(state.rule).toBeLessThan(0.8);
+    expect(state.rule).toBeGreaterThan(0.1);
+    expect(state.rule).toBeLessThan(0.9);
     expect(state.ruleOrigin).toMatch(/^0px /);
     for (const title of state.titles) {
-      expect(title.opacity).toBeGreaterThan(0.2);
-      expect(title.opacity).toBeLessThan(0.8);
+      expect(title.opacity).toBeGreaterThan(0.1);
+      expect(title.opacity).toBeLessThan(0.9);
       expect(title.transform).not.toMatch(settledTransform);
     }
-    expect(state.clip).not.toMatch(/^(none|inset\(0(px|%)? 0(px|%)? 0(px|%)? 0(px|%)?\))$/);
+    expect(state.plane).not.toBe('none');
     const midway = state;
 
     // The summary at the reading line: every award title is already fully readable, in its final baseline,
-    // under a complete rule, while the picture may still be finishing its opening.
+    // under a complete rule.
     await placeTop('#project-animalabs .spread__summary', 1 - REVEAL_SPAN);
     state = await readAward('animalabs');
     expect(state.summaryTop).toBeLessThanOrEqual(vh * (1 - REVEAL_SPAN) + 2);
@@ -466,16 +631,16 @@ test.describe('chapters', () => {
     }
 
     // Back to the same position: the same values, so the movement reverses with the scroll.
-    await placeTop('#project-animalabs', 0.8);
+    await placeTop(...mid);
     state = await readAward('animalabs');
     expect(state.rule).toBeCloseTo(midway.rule, 2);
     expect(state.titles[0].opacity).toBeCloseTo(midway.titles[0].opacity, 2);
 
     // OpenCraft mirrors the direction: its rule draws from the right, where its text sits.
-    await placeTop('#project-opencraft', 0.8);
+    await placeTop(...midOpencraft);
     state = await readAward('opencraft');
-    expect(state.rule).toBeGreaterThan(0.2);
-    expect(state.rule).toBeLessThan(0.8);
+    expect(state.rule).toBeGreaterThan(0.1);
+    expect(state.rule).toBeLessThan(0.9);
     expect(state.ruleOrigin).not.toMatch(/^0px /);
   });
 
@@ -960,8 +1125,8 @@ test.describe('chapters', () => {
     for (const id of CHAPTER_IDS) await expect(page.locator(`#${id}`)).toHaveCount(1);
     // Nothing arrives or recedes: every chapter shows complete and in place at once.
     const moved = await page.evaluate(() =>
-      Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-takeover], [data-progress], .spread__head, .recedes, .plane, .arrive'))
-        .filter((el) => el.style.getPropertyValue('--reveal') || el.style.getPropertyValue('--takeover') || el.style.getPropertyValue('--progress') || el.dataset.revealState || getComputedStyle(el).opacity !== '1')
+      Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-takeover], [data-progress], [data-phase], [data-phase-scope], .spread__head, .recedes, .plane, .arrive, .media__plane, .chapter__title-ink, .chapter__label .label'))
+        .filter((el) => el.style.getPropertyValue('--reveal') || el.style.getPropertyValue('--takeover') || el.style.getPropertyValue('--progress') || el.style.getPropertyValue('--threshold') || el.style.getPropertyValue('--media') || el.dataset.revealState || el.dataset.thresholdState || el.dataset.mediaState || getComputedStyle(el).opacity !== '1' || !/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/.test(getComputedStyle(el).transform) || getComputedStyle(el).clipPath !== 'none' || getComputedStyle(el).maskImage !== 'none')
         .map((el) => el.className.toString()),
     );
     expect(moved).toEqual([]);
