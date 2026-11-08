@@ -3,7 +3,7 @@
 A static site built with React, TypeScript, and Vite.
 The page is one native document of five chapters: the opening with Jeffrey Tseng, then Hackathons, Experience, Ventures, and About with Contact.
 The opening fills the first viewport: the name and three identity lines, and one WebGL scene rendered with react-three-fiber.
-The scene is one open silver 14-inch MacBook Pro of the 2021 generation, built from standard three.js extrusions and instanced keycaps, showing the Cornflower Glass WezTerm, tmux, and Neovim terminal from the previous landing page on its screen, with its lid covered in a collection of original stickers.
+The scene is one open silver 14-inch MacBook Pro of the 2021 generation, built from standard three.js extrusions and instanced keycaps, showing the Cornflower Glass WezTerm, tmux, and Neovim terminal from the previous landing page on its screen, with its lid carrying his actual sticker collection from a photograph of the machine.
 A single control under the machine turns it between the screen and the stickers.
 On desktop the opening pins with CSS sticky while the Hackathons chapter rises over it; the identity plane recedes ahead of the rising surface, the laptop turns modestly and travels up and right in between, and the scene stops rendering once covered.
 Below the opening, native scrolling drives one choreography: project titles and media arrive into their reading positions, each later chapter takes over with its title and first story on separate planes, and the OpenCraft media holds while the light Experience surface advances over it.
@@ -30,7 +30,7 @@ npm run preview:subpath # serve it on http://localhost:4174/agent-coordinator-ex
 
 ```sh
 npm run lint          # eslint and tsc
-npm test              # vitest unit tests: content model and hygiene, laptop body and keyboard, views, framing, stickers, terminal transcription
+npm test              # vitest unit tests: content model and hygiene, laptop body and keyboard, views, framing, lid artwork, terminal transcription
 npm run test:browser  # builds both outputs, then Playwright in Google Chrome (channel "chrome")
 npm run check         # lint, unit tests, then browser tests: the same sequence CI runs
 npm run screenshots   # review captures into .context/screens/ (untracked)
@@ -89,9 +89,13 @@ Query parameters used by the test suite: `?intro=skip`, `?intro=play`, `?webgl=o
 `src/scene/LaptopMesh.tsx` builds the solid from three's standard bevelled extrusions of rounded plans (the base with its recessed keyboard well cut as a hole, and the lid), instanced rounded keycaps with one merged quad mesh carrying a canvas legend atlas, a rounded bezel and screen plane on the lid's front, and a textured face on its back; it poses the hierarchy every frame from the shared motion state, tweens the view orbit, and requests frames only while something is still moving.
 `src/scene/terminalSpec.ts` is a verbatim transcription of the old landing page's `TerminalSetup.tsx` (jefft72/jtseng-website at 59191ab48e79ac3dc06f0f10dbbea1c16cdf1093): the Cornflower Glass palette, the editor, Codex, and tests panes, the tmux line, and the four mock states on their 2200 ms interval.
 That section was an authored looping mock, and it remains one here; nothing in it reflects this site's own checks.
-`src/scene/terminalTexture.ts` paints it on a 2048 px canvas over the old site's `public/terminal-wallpaper.jpg`, blurred behind the glass window as the original's backdrop filter did, in JetBrains Mono, and the texture is uploaded only when the state changes.
-`src/scene/stickers.ts` lays out the sticker collection on the lid's back in lid units, and its unit tests bound the count, the coverage, the variety, and that every sticker lies on the lid; `src/scene/stickerTexture.ts` paints the collection as one colour canvas plus one surface canvas whose channels are roughness and metalness, so vinyl reads matte or laminated against the polished aluminium.
-`src/scene/LaptopSvg.tsx` draws the same faces through the same camera, painted far to near, with the terminal's pane layout on the screen and the sticker footprints on the lid, which is the WebGL-off, failure, and loading picture in whichever view is selected.
+`src/scene/terminalTexture.ts` paints it on a 2048 px canvas over the old site's `public/terminal-wallpaper.jpg`, blurred behind the glass window as the original's backdrop filter did, in JetBrains Mono at 24 px on that canvas (a fifth below the first draft, with every bar and inset scaled with it), and the texture is uploaded only when the state changes.
+The source's `live mock` title-bar badge is omitted at Jeffrey's request and nothing replaces it; the animation is still an authored loop and never a live connection.
+The lid's back carries `public/lid-stickers.webp`, Jeffrey's actual sticker collection: a perspective-rectified, lid-only crop of his own photograph of the machine (taken 2026-11-08), warped from the four lid corners to the modeled back face's aspect at 2048 by 1448 px, cropped inside the rolled edge so no tabletop, cable, or rim is included, converted from Display P3 to sRGB, and saved with every EXIF, XMP, and ICC field stripped.
+The original photograph is not part of the repository.
+The stickers are observed artwork, not claims: none of their wording is repeated as an achievement anywhere on the site.
+`src/scene/LaptopMesh.tsx` maps it on the lid's back face as a matte, diffuse-dominant print with a restrained environment response (the photographed light, shadows, and wear are kept as shot), while the lid's machined edge keeps the silver material; the face is plain silver until the image arrives.
+`src/scene/LaptopSvg.tsx` draws the same faces through the same camera, painted far to near, with the terminal's pane layout on the screen and the same photographed artwork on the lid's back, mapped cell by cell with affine transforms, which is the WebGL-off, failure, and loading picture in whichever view is selected.
 `src/scene/environment.ts` paints a neutral studio per fragment on one sphere: a generous overhead softbox the deck mirrors, a key disc near the camera axis, a broad low fill the lid's back mirrors in its sticker pose, and one narrow cool strip for a crisp edge line.
 
 ## Fonts

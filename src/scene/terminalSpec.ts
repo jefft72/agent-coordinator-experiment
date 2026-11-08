@@ -4,10 +4,12 @@
  * 59191ab48e79ac3dc06f0f10dbbea1c16cdf1093) and its styles. That section
  * was an authored, looping MOCK recording of the Cornflower Glass WezTerm +
  * tmux + Neovim setup, not a capture of a real shell, and it stays one
- * here: every string below is the source's own text, the four states
- * advance on the source's 2200 ms interval, and the `live mock` badge is
- * kept. Nothing is added, generated, or claimed about this site's own
- * checks; `✓ 18 tests passed` is the old scene's text.
+ * here: every string below is the source's own text and the four states
+ * advance on the source's 2200 ms interval. The source's `live mock` badge
+ * is the one element left out, at Jeffrey's request; nothing replaces it,
+ * and nothing here is a live connection. Nothing is added, generated, or
+ * claimed about this site's own checks; `✓ 18 tests passed` is the old
+ * scene's text.
  */
 
 export const TERMINAL_THEME = 'Cornflower Glass';
@@ -45,7 +47,7 @@ export const TERMINAL_STATES: readonly TerminalState[] = [
   { command: ':w', codex: 'Running verification', test: '✓ 18 tests passed' },
 ];
 
-export const TITLEBAR = { title: 'main:1.1 nvim', badge: 'live mock' } as const;
+export const TITLEBAR = { title: 'main:1.1 nvim' } as const;
 
 export const NVIM_TABS = ['App.tsx', 'data.ts'] as const;
 

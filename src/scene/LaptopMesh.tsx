@@ -21,19 +21,22 @@ import {
   SRGBColorSpace,
   Shape,
   ShapeGeometry,
+  TextureLoader,
   type Group,
   type Material,
   type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { ASSETS_MEASURE, BODY, VIEW_ORBIT_MS, easeInOutCubic, groupPose, hingePose, keyLayout, keyboardWell, layoutFor, speakers, trackpad, type Key, type Pose, type PoseParams } from './laptop';
+import { withBase } from '../lib/base';
+import { ALUMINIUM, ASSETS_MEASURE, BODY, LID_ARTWORK, LID_BACK, VIEW_ORBIT_MS, easeInOutCubic, groupPose, hingePose, keyLayout, keyboardWell, layoutFor, speakers, trackpad, type Key, type Pose, type PoseParams } from './laptop';
 import { motion } from './motion';
-import { ALUMINIUM, paintLidTextures } from './stickerTexture';
 import { TERMINAL_INTERVAL_MS, TERMINAL_STATES } from './terminalSpec';
 import { createTerminalPainter, type TerminalPainter } from './terminalTexture';
 
 const ASSETS_MARK_START = `${ASSETS_MEASURE}:start`;
 const ASSETS_MARK_END = `${ASSETS_MEASURE}:end`;
+
+export type ArtworkState = 'pending' | 'ready' | 'failed';
 
 interface FrameState {
   group: Pose;
@@ -119,9 +122,9 @@ function roundedFace(width: number, height: number, radius: number): ShapeGeomet
   return geometry;
 }
 
-function canvasTexture(canvas: HTMLCanvasElement, anisotropy: number, srgb = true): CanvasTexture {
+function canvasTexture(canvas: HTMLCanvasElement, anisotropy: number): CanvasTexture {
   const texture = new CanvasTexture(canvas);
-  if (srgb) texture.colorSpace = SRGBColorSpace;
+  texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = anisotropy;
   texture.generateMipmaps = true;
   texture.minFilter = LinearMipmapLinearFilter;
@@ -265,7 +268,9 @@ interface Assets {
   advance(): void;
   /** True once the wallpaper and the terminal font have arrived. */
   assetsReady(): boolean;
-  /** Registers the callback run when the wallpaper or font arrives, after the screen has been repainted. */
+  /** Whether the photographed lid artwork has arrived; the lid back is plain silver until it does. */
+  lidArtwork(): ArtworkState;
+  /** Registers the callback run when the wallpaper, font, or lid artwork arrives, after the screen has been repainted. */
   onAssets(callback: () => void): void;
   dispose(): void;
 }
@@ -327,9 +332,9 @@ function createAssets(anisotropy: number): Assets {
   const S = BODY.screen;
   const screen = g(new PlaneGeometry(S.width, S.height));
   screen.translate(0, L.height - S.top - S.height / 2, L.thickness / 2 + 0.0012);
-  const lidBack = g(roundedFace(BODY.width - 0.006, L.height - 0.006, L.planRadius - 0.003));
+  const lidBack = g(roundedFace(LID_BACK.width, LID_BACK.height, LID_BACK.radius));
   lidBack.rotateY(Math.PI);
-  lidBack.translate(0, L.height / 2, -L.thickness / 2 - 0.0006);
+  lidBack.translate(0, L.height / 2, LID_BACK.offset);
 
   const aluminium = m(new MeshStandardMaterial({ color: new Color(ALUMINIUM.color), metalness: ALUMINIUM.metalness, roughness: ALUMINIUM.roughness, envMapIntensity: 1 }));
   const dark = m(new MeshStandardMaterial({ color: new Color('#111215'), metalness: 0.2, roughness: 0.75 }));
@@ -340,12 +345,37 @@ function createAssets(anisotropy: number): Assets {
   grilleMap.repeat.set(2.5, 20);
   const grilleMaterial = m(new MeshStandardMaterial({ map: grilleMap, metalness: 0.85, roughness: 0.45 }));
   const bezelMaterial = m(new MeshStandardMaterial({ color: new Color('#050608'), metalness: 0.3, roughness: 0.22 }));
-  const lidTextures = paintLidTextures();
-  const lidColor = t(canvasTexture(lidTextures.color, anisotropy));
-  const lidSurface = t(canvasTexture(lidTextures.surface, anisotropy, false));
-  const lidBackMaterial = m(new MeshStandardMaterial({ map: lidColor, roughnessMap: lidSurface, metalnessMap: lidSurface, metalness: 1, roughness: 1, side: DoubleSide }));
+  // Silver until the photograph arrives, then the artwork replaces the colour and the metal response.
+  const lidBackMaterial = m(new MeshStandardMaterial({ color: new Color(ALUMINIUM.color), metalness: ALUMINIUM.metalness, roughness: ALUMINIUM.roughness, side: DoubleSide }));
   let scene = 0;
   let wake: () => void = () => undefined;
+  let lidArtwork: ArtworkState = 'pending';
+  let disposed = false;
+  new TextureLoader().load(
+    withBase(LID_ARTWORK.path),
+    (texture) => {
+      if (disposed) {
+        texture.dispose();
+        return;
+      }
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = anisotropy;
+      t(texture);
+      lidBackMaterial.map = texture;
+      lidBackMaterial.color.set('#ffffff');
+      lidBackMaterial.metalness = LID_ARTWORK.metalness;
+      lidBackMaterial.roughness = LID_ARTWORK.roughness;
+      lidBackMaterial.envMapIntensity = LID_ARTWORK.envMapIntensity;
+      lidBackMaterial.needsUpdate = true;
+      lidArtwork = 'ready';
+      wake();
+    },
+    undefined,
+    () => {
+      lidArtwork = 'failed';
+      wake();
+    },
+  );
   const terminal: TerminalPainter = createTerminalPainter(() => {
     repaint(scene);
     wake();
@@ -386,10 +416,12 @@ function createAssets(anisotropy: number): Assets {
     repaint,
     advance: () => repaint((scene + 1) % TERMINAL_STATES.length),
     assetsReady: () => terminal.assetsReady,
+    lidArtwork: () => lidArtwork,
     onAssets: (callback) => {
       wake = callback;
     },
     dispose: () => {
+      disposed = true;
       terminal.dispose();
       for (const texture of textures) texture.dispose();
       for (const material of materials) material.dispose();
@@ -430,6 +462,7 @@ export function LaptopMesh() {
     const mark = () => {
       root.dataset.terminalScene = String(assets.scene());
       root.dataset.terminalAssets = assets.assetsReady() ? 'ready' : 'pending';
+      root.dataset.lidArtwork = assets.lidArtwork();
     };
     assets.onAssets(() => {
       mark();
@@ -449,6 +482,7 @@ export function LaptopMesh() {
       window.clearInterval(timer);
       delete root.dataset.terminalScene;
       delete root.dataset.terminalAssets;
+      delete root.dataset.lidArtwork;
     };
   }, [assets, invalidate]);
 

@@ -3,12 +3,15 @@ import {
   BODY,
   COMPACT,
   DESKTOP,
+  LID_ARTWORK,
+  LID_BACK,
   ROW_UNITS,
   VIEW_ORBIT_MS,
   groupPose,
   hingePose,
   keyLayout,
   keyboardWell,
+  lidBackPoint,
   projectedBounds,
   projectedFaces,
   screenAspect,
@@ -17,7 +20,6 @@ import {
   trackpad,
   type Key,
 } from './laptop';
-import { STICKERS, insideSticker, stickerCoverage, stickerOnLid } from './stickers';
 import {
   CURRENT_LINE,
   NVIM_CODE,
@@ -133,11 +135,9 @@ describe('the two views', () => {
     for (const layout of [DESKTOP, COMPACT]) {
       const n = screenNormal(layout, DESKTOP_VIEW, REAR);
       expect(n[2], 'the screen faces away').toBeLessThan(-0.6);
-      const faces = projectedFaces(layout, DESKTOP_VIEW, REAR, STICKERS);
+      const faces = projectedFaces(layout, DESKTOP_VIEW, REAR);
       expect(faces.find((f) => f.part === 'screen')?.facing).toBe(false);
       expect(faces.find((f) => f.part === 'lid' && f.name === 'bottom')?.facing).toBe(true);
-      const visibleStickers = faces.filter((f) => f.part === 'stickers' && f.facing);
-      expect(visibleStickers.length).toBe(STICKERS.length);
       // The yaw travels about half a turn and no further: a deliberate orbit, never a spin.
       const rest = groupPose(layout, DESKTOP_VIEW, FRONT);
       const rear = groupPose(layout, DESKTOP_VIEW, REAR);
@@ -149,9 +149,9 @@ describe('the two views', () => {
     expect(VIEW_ORBIT_MS).toBeLessThanOrEqual(1100);
   });
 
-  it('hides the stickers from the screen-facing view', () => {
-    const faces = projectedFaces(DESKTOP, DESKTOP_VIEW, FRONT, STICKERS);
-    expect(faces.filter((f) => f.part === 'stickers' && f.facing)).toHaveLength(0);
+  it('hides the lid artwork from the screen-facing view', () => {
+    const faces = projectedFaces(DESKTOP, DESKTOP_VIEW, FRONT);
+    expect(faces.find((f) => f.part === 'lid' && f.name === 'bottom')?.facing).toBe(false);
     expect(faces.find((f) => f.part === 'screen')?.facing).toBe(true);
   });
 
@@ -195,24 +195,19 @@ describe('framing', () => {
     }
   });
 
-  it('paints the poster far to near with the deck details after the deck, the screen after the lid front, and the stickers after the lid back in their own order', () => {
+  it('paints the poster far to near with the deck details after the deck and the screen after the lid front', () => {
     for (const params of [FRONT, REAR]) {
-      const faces = projectedFaces(DESKTOP, DESKTOP_VIEW, params, STICKERS);
+      const faces = projectedFaces(DESKTOP, DESKTOP_VIEW, params);
       const at = (part: string, name?: string) => faces.findIndex((f) => f.part === part && (name === undefined || f.name === name));
-      const last = (part: string) => faces.length - 1 - [...faces].reverse().findIndex((f) => f.part === part);
       expect(at('deck')).toBeGreaterThan(at('base', 'top'));
       expect(at('keys')).toBeGreaterThan(at('deck'));
       expect(at('trackpad')).toBeGreaterThan(at('base', 'top'));
       expect(at('screen')).toBeGreaterThan(at('lid', 'top'));
-      expect(at('stickers')).toBeGreaterThan(at('lid', 'bottom'));
-      expect(last('stickers') - at('stickers')).toBe(STICKERS.length - 1);
-      const stickerOrder = faces.filter((f) => f.part === 'stickers').map((f) => f.index);
-      expect(stickerOrder).toEqual(STICKERS.map((_, i) => i));
     }
     // Front view: the lid stands behind the deck, so it is painted first; rear view: the lid is nearer and painted last.
-    const front = projectedFaces(DESKTOP, DESKTOP_VIEW, FRONT, STICKERS);
+    const front = projectedFaces(DESKTOP, DESKTOP_VIEW, FRONT);
     expect(front.findIndex((f) => f.part === 'lid')).toBeLessThan(front.findIndex((f) => f.part === 'base' && f.name === 'top'));
-    const rear = projectedFaces(DESKTOP, DESKTOP_VIEW, REAR, STICKERS);
+    const rear = projectedFaces(DESKTOP, DESKTOP_VIEW, REAR);
     expect(rear.findIndex((f) => f.part === 'lid' && f.name === 'bottom')).toBeGreaterThan(rear.findIndex((f) => f.part === 'keys'));
   });
 
@@ -256,45 +251,21 @@ describe('motion', () => {
   });
 });
 
-describe('the stickers', () => {
-  it('are 12 to 18 varied originals that cover 70 to 80 percent of the lid and all lie on it', () => {
-    expect(STICKERS.length).toBeGreaterThanOrEqual(12);
-    expect(STICKERS.length).toBeLessThanOrEqual(18);
-    const coverage = stickerCoverage(STICKERS, 240);
-    expect(coverage).toBeGreaterThanOrEqual(0.7);
-    expect(coverage).toBeLessThanOrEqual(0.8);
-    for (const s of STICKERS) expect(stickerOnLid(s), `${s.id} runs off the lid`).toBe(true);
-    expect(new Set(STICKERS.map((s) => s.id)).size).toBe(STICKERS.length);
-    expect(new Set(STICKERS.map((s) => s.art)).size).toBe(STICKERS.length);
-  });
-
-  it('vary in scale, orientation, shape, and finish, with overlapping clusters rather than a grid', () => {
-    const areas = STICKERS.map((s) => s.w * s.h);
-    expect(Math.max(...areas) / Math.min(...areas)).toBeGreaterThan(5);
-    expect(new Set(STICKERS.map((s) => Math.round(s.rotation / 5))).size).toBeGreaterThan(8);
-    expect(STICKERS.filter((s) => s.footprint === 'ellipse').length).toBeGreaterThan(3);
-    expect(STICKERS.filter((s) => s.footprint === 'rect').length).toBeGreaterThan(3);
-    expect(STICKERS.filter((s) => s.finish === 'gloss').length).toBeGreaterThan(2);
-    expect(STICKERS.filter((s) => s.worn).length).toBeGreaterThan(1);
-    // Overlaps: a fair number of sticker pairs share lid area.
-    let overlapping = 0;
-    for (let i = 0; i < STICKERS.length; i++) {
-      for (let j = i + 1; j < STICKERS.length; j++) {
-        const a = STICKERS[i], b = STICKERS[j];
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const len = Math.hypot(dx, dy) || 1;
-        // Sample along the line between the centres for a point inside both.
-        for (let k = 0; k <= 10; k++) {
-          const x = a.x + (dx * k) / 10, y = a.y + (dy * k) / 10;
-          if (insideSticker(a, x, y) && insideSticker(b, x, y)) {
-            overlapping++;
-            break;
-          }
-        }
-        void len;
-      }
-    }
-    expect(overlapping).toBeGreaterThan(6);
+describe('the lid artwork', () => {
+  it('is the photographed lid at the back face\'s own aspect ratio, mapped edge to edge and seen from behind', () => {
+    const face = LID_BACK.width / LID_BACK.height;
+    expect(LID_ARTWORK.width / LID_ARTWORK.height).toBeCloseTo(face, 2);
+    expect(LID_ARTWORK.width).toBeGreaterThanOrEqual(2048);
+    // Matte photographic print, not metal: the collected stickers stay legible under the studio reflections.
+    expect(LID_ARTWORK.metalness).toBe(0);
+    expect(LID_ARTWORK.roughness).toBeGreaterThan(0.5);
+    // The artwork's left edge is the viewer's left when the lid is seen from behind, which is the laptop's +x side.
+    const left = lidBackPoint(0, 0.5), right = lidBackPoint(1, 0.5), top = lidBackPoint(0.5, 1), bottom = lidBackPoint(0.5, 0);
+    expect(left[0]).toBeCloseTo(LID_BACK.width / 2, 6);
+    expect(right[0]).toBeCloseTo(-LID_BACK.width / 2, 6);
+    expect(top[1] - bottom[1]).toBeCloseTo(LID_BACK.height, 6);
+    expect(bottom[1]).toBeCloseTo(0.003, 6);
+    expect(left[2]).toBeLessThan(-BODY.lid.thickness / 2);
   });
 });
 
@@ -306,7 +277,7 @@ describe('the terminal specification', () => {
     expect(TERMINAL_STATES.map((s) => s.command)).toEqual([':Telescope find_files', ':vsplit src/data.ts', ':lua vim.lsp.buf.format()', ':w']);
     expect(TERMINAL_STATES.map((s) => s.codex)).toEqual(['Reading src/App.tsx', 'Reviewing current diff', 'Updating implementation', 'Running verification']);
     expect(TERMINAL_STATES.map((s) => s.test)).toEqual(['collecting tests...', '✓ typescript', '✓ eslint', '✓ 18 tests passed']);
-    expect(TITLEBAR).toEqual({ title: 'main:1.1 nvim', badge: 'live mock' });
+    expect(TITLEBAR).toEqual({ title: 'main:1.1 nvim' });
     expect(TELESCOPE.rows).toEqual(['src/App.tsx', 'src/data.ts', 'src/sections/Hero.tsx']);
     expect(TESTS_PANE.summary).toBe('Test Files  4 passed');
     expect(TMUX_STATUS.window).toBe('1:nvim*');

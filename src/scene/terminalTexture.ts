@@ -17,9 +17,12 @@ import {
 
 /**
  * Paints the laptop's screen: the Cornflower Glass terminal from the old
- * landing page, drawn on a canvas at a resolution that keeps the editor
- * structure readable at the hero scale, repainted only when one of the
- * four mock states changes. The wallpaper is the old site's own
+ * landing page, drawn on a 2048 px canvas so small glyphs stay crisp when
+ * the texture is minified, repainted only when one of the four mock states
+ * changes. The type runs at 24 px on that canvas, a fifth below the first
+ * draft's 30 px, with every bar, gutter, and inset scaled with it, so the
+ * screen reads as a dense working terminal rather than a presentation
+ * slide. The source's title-bar badge is omitted and nothing takes its place. The wallpaper is the old site's own
  * `terminal-wallpaper.jpg`, blurred behind the glass window as the source
  * did with a backdrop filter, with the window and panes opaque enough that
  * the code stays crisp rather than a translucent blue blur.
@@ -170,9 +173,9 @@ export function createTerminalPainter(onAssets: () => void): TerminalPainter {
     ctx.fillRect(win.x, win.y, win.w, win.h);
     ctx.restore();
 
-    const F = 30; // base type size; the source scaled its terminal type with the viewport.
-    const small = 24;
-    const titleH = 58, tmuxH = 46;
+    const F = 24; // base type size on the 2048 px canvas; the source scaled its terminal type with the viewport.
+    const small = 19;
+    const titleH = 46, tmuxH = 37;
 
     // Title bar.
     ctx.save();
@@ -186,18 +189,10 @@ export function createTerminalPainter(onAssets: () => void): TerminalPainter {
     [PALETTE.red, PALETTE.yellow, PALETTE.green].forEach((color, i) => {
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(win.x + 26 + i * 26, dotY, 7.5, 0, Math.PI * 2);
+      ctx.arc(win.x + 21 + i * 21, dotY, 6, 0, Math.PI * 2);
       ctx.fill();
     });
     text(TITLEBAR.title, win.x + win.w / 2, dotY, PALETTE.muted, small, 400, 'normal', 'center');
-    ctx.fillStyle = PALETTE.red;
-    ctx.beginPath();
-    const badge = TITLEBAR.badge.toUpperCase();
-    ctx.font = `400 ${small}px ${MONO}`;
-    const badgeW = ctx.measureText(badge).width;
-    ctx.arc(win.x + win.w - 24 - badgeW - 14, dotY, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    text(badge, win.x + win.w - 24, dotY, PALETTE.muted, small, 400, 'normal', 'right');
 
     // Panes.
     const panes = { x: win.x, y: win.y + titleH, w: win.w, h: win.h - titleH - tmuxH };
@@ -209,88 +204,88 @@ export function createTerminalPainter(onAssets: () => void): TerminalPainter {
     ctx.fillRect(panes.x, panes.y, panes.w, panes.h);
 
     // Editor pane: tabs, numbered code with the state's current line, the Telescope picker, the command line, and the status line.
-    const tabH = 50;
+    const tabH = 40;
     ctx.fillStyle = rgba(PALETTE.bgDark, 0.72);
     ctx.fillRect(left.x, left.y, left.w, tabH);
     let tabX = left.x;
     NVIM_TABS.forEach((tab, i) => {
       ctx.font = `400 ${small + 2}px ${MONO}`;
-      const w = ctx.measureText(tab).width + 44;
+      const w = ctx.measureText(tab).width + 35;
       if (i === 0) {
         ctx.fillStyle = rgba(PALETTE.cell, 0.78);
         ctx.fillRect(tabX, left.y, w, tabH);
       }
-      text(tab, tabX + 22, left.y + tabH / 2, i === 0 ? PALETTE.fg : PALETTE.muted, small + 2);
+      text(tab, tabX + 18, left.y + tabH / 2, i === 0 ? PALETTE.fg : PALETTE.muted, small + 2);
       tabX += w;
     });
     const lineH = Math.round(F * 1.6);
-    const codeTop = left.y + tabH + 26;
-    const gutter = 86;
+    const codeTop = left.y + tabH + 21;
+    const gutter = 69;
     NVIM_CODE.forEach((line, i) => {
       const y = codeTop + i * lineH + lineH / 2;
       if (CURRENT_LINE[scene] === i + 1) {
         ctx.fillStyle = PALETTE.cellBright;
         ctx.fillRect(left.x, y - lineH / 2, left.w - 2, lineH);
       }
-      text(String(i + 1), left.x + gutter - 22, y, PALETTE.muted, F, 400, 'normal', 'right');
+      text(String(i + 1), left.x + gutter - 18, y, PALETTE.muted, F, 400, 'normal', 'right');
       tokens(line, left.x + gutter, y, F);
     });
-    const statusH = 46, commandH = 46;
+    const statusH = 37, commandH = 37;
     const statusY = left.y + left.h - statusH;
     const commandY = statusY - commandH;
     if (TELESCOPE.visibleIn === scene) {
       const tx = left.x + left.w * 0.12, ty = left.y + left.h * 0.14, tw = left.w * 0.76;
-      const rowH = 54, headH = 58;
+      const rowH = 43, headH = 46;
       const th = headH + TELESCOPE.rows.length * rowH;
       ctx.save();
       ctx.shadowColor = 'rgba(0, 0, 0, 0.38)';
       ctx.shadowBlur = 40;
       ctx.shadowOffsetY = 14;
       ctx.fillStyle = PALETTE.cell;
-      roundRectPath(ctx, tx, ty, tw, th, 12);
+      roundRectPath(ctx, tx, ty, tw, th, 10);
       ctx.fill();
       ctx.restore();
       ctx.strokeStyle = PALETTE.blue;
       ctx.lineWidth = 2;
-      roundRectPath(ctx, tx, ty, tw, th, 12);
+      roundRectPath(ctx, tx, ty, tw, th, 10);
       ctx.stroke();
       ctx.fillStyle = PALETTE.border;
       ctx.fillRect(tx, ty + headH - 1, tw, 1.5);
-      text(TELESCOPE.title, tx + 18, ty + headH / 2, PALETTE.cyan, F, 700);
+      text(TELESCOPE.title, tx + 14, ty + headH / 2, PALETTE.cyan, F, 700);
       TELESCOPE.rows.forEach((row, i) => {
         const ry = ty + headH + i * rowH;
         if (i === 0) {
           ctx.fillStyle = PALETTE.cellBright;
           ctx.fillRect(tx + 1, ry, tw - 2, rowH);
         }
-        text(row, tx + 18, ry + rowH / 2, i === 0 ? PALETTE.blue : PALETTE.fg, F);
+        text(row, tx + 14, ry + rowH / 2, i === 0 ? PALETTE.blue : PALETTE.fg, F);
       });
     }
     ctx.fillStyle = rgba(PALETTE.bg, 0.72);
     ctx.fillRect(left.x, commandY, left.w, commandH);
-    const cmdW = text(current.command, left.x + 16, commandY + commandH / 2, PALETTE.fg, F);
-    caret(left.x + 16 + cmdW + 2, commandY + commandH / 2, F);
+    const cmdW = text(current.command, left.x + 13, commandY + commandH / 2, PALETTE.fg, F);
+    caret(left.x + 13 + cmdW + 2, commandY + commandH / 2, F);
     ctx.fillStyle = rgba(PALETTE.cell, 0.82);
     ctx.fillRect(left.x, statusY, left.w, statusH);
     ctx.fillStyle = PALETTE.blue;
     ctx.font = `700 ${small}px ${MONO}`;
-    const modeW = ctx.measureText(NVIM_STATUS.mode).width + 40;
-    roundRectPath(ctx, left.x - 20, statusY, modeW + 20, statusH, 20);
+    const modeW = ctx.measureText(NVIM_STATUS.mode).width + 32;
+    roundRectPath(ctx, left.x - 16, statusY, modeW + 16, statusH, 16);
     ctx.fill();
-    text(NVIM_STATUS.mode, left.x + 18, statusY + statusH / 2, PALETTE.bg, small, 700);
-    text(NVIM_STATUS.branch, left.x + modeW + 18, statusY + statusH / 2, PALETTE.muted, small);
-    text(NVIM_STATUS.file, left.x + modeW + 18 + 4 * small, statusY + statusH / 2, PALETTE.muted, small);
-    text(NVIM_STATUS.end, left.x + left.w - 18, statusY + statusH / 2, PALETTE.muted, small, 400, 'normal', 'right');
+    text(NVIM_STATUS.mode, left.x + 14, statusY + statusH / 2, PALETTE.bg, small, 700);
+    text(NVIM_STATUS.branch, left.x + modeW + 14, statusY + statusH / 2, PALETTE.muted, small);
+    text(NVIM_STATUS.file, left.x + modeW + 14 + 4 * small, statusY + statusH / 2, PALETTE.muted, small);
+    text(NVIM_STATUS.end, left.x + left.w - 14, statusY + statusH / 2, PALETTE.muted, small, 400, 'normal', 'right');
     ctx.fillStyle = PALETTE.blue;
     ctx.fillRect(left.x + left.w - 2, left.y, 2, left.h);
 
     // Codex pane.
-    const pad = 44;
-    text(CODEX_PANE.label.toUpperCase(), codex.x + codex.w - 20, codex.y + 24, PALETTE.muted, small - 4, 400, 'normal', 'right');
-    text(CODEX_PANE.mark, codex.x + pad, codex.y + pad + 60, PALETTE.blue, 104, 700);
-    text(CODEX_PANE.heading, codex.x + pad, codex.y + pad + 150, PALETTE.fg, F);
-    const codexW = text(current.codex, codex.x + pad, codex.y + pad + 150 + lineH, PALETTE.cyan, F);
-    caret(codex.x + pad + codexW + 2, codex.y + pad + 150 + lineH, F);
+    const pad = 35;
+    text(CODEX_PANE.label.toUpperCase(), codex.x + codex.w - 16, codex.y + 19, PALETTE.muted, small - 3, 400, 'normal', 'right');
+    text(CODEX_PANE.mark, codex.x + pad, codex.y + pad + 48, PALETTE.blue, 83, 700);
+    text(CODEX_PANE.heading, codex.x + pad, codex.y + pad + 120, PALETTE.fg, F);
+    const codexW = text(current.codex, codex.x + pad, codex.y + pad + 120 + lineH, PALETTE.cyan, F);
+    caret(codex.x + pad + codexW + 2, codex.y + pad + 120 + lineH, F);
     const actY = codex.y + codex.h * 0.82, actX = codex.x + codex.w * 0.1, actW = codex.w * 0.8;
     ctx.fillStyle = PALETTE.cellBright;
     ctx.fillRect(actX, actY, actW, 3);
@@ -304,27 +299,27 @@ export function createTerminalPainter(onAssets: () => void): TerminalPainter {
     ctx.fillRect(codex.x, codex.y + codex.h - 1.5, codex.w, 1.5);
 
     // Tests pane.
-    text(TESTS_PANE.label.toUpperCase(), tests.x + tests.w - 20, tests.y + 24, PALETTE.muted, small - 4, 400, 'normal', 'right');
-    const promptW = text(TESTS_PANE.prompt, tests.x + pad, tests.y + pad + 20, PALETTE.green, F);
-    text(` ${TESTS_PANE.command}`, tests.x + pad + promptW, tests.y + pad + 20, PALETTE.fg, F);
-    const testW = text(current.test, tests.x + pad, tests.y + pad + 20 + lineH, PALETTE.cyan, F);
-    caret(tests.x + pad + testW + 2, tests.y + pad + 20 + lineH, F);
-    if (TESTS_PANE.summaryIn === scene) text(TESTS_PANE.summary, tests.x + pad, tests.y + pad + 20 + lineH * 2, PALETTE.green, F);
+    text(TESTS_PANE.label.toUpperCase(), tests.x + tests.w - 16, tests.y + 19, PALETTE.muted, small - 3, 400, 'normal', 'right');
+    const promptW = text(TESTS_PANE.prompt, tests.x + pad, tests.y + pad + 16, PALETTE.green, F);
+    text(` ${TESTS_PANE.command}`, tests.x + pad + promptW, tests.y + pad + 16, PALETTE.fg, F);
+    const testW = text(current.test, tests.x + pad, tests.y + pad + 16 + lineH, PALETTE.cyan, F);
+    caret(tests.x + pad + testW + 2, tests.y + pad + 16 + lineH, F);
+    if (TESTS_PANE.summaryIn === scene) text(TESTS_PANE.summary, tests.x + pad, tests.y + pad + 16 + lineH * 2, PALETTE.green, F);
 
     // tmux status line.
     const tmuxY = win.y + win.h - tmuxH;
     ctx.fillStyle = rgba(PALETTE.cell, 0.84);
     ctx.fillRect(win.x, tmuxY, win.w, tmuxH);
     ctx.font = `700 ${small}px ${MONO}`;
-    const sessionW = ctx.measureText(TMUX_STATUS.session).width + 36;
+    const sessionW = ctx.measureText(TMUX_STATUS.session).width + 29;
     ctx.fillStyle = PALETTE.blue;
     ctx.fillRect(win.x, tmuxY, sessionW, tmuxH);
-    text(TMUX_STATUS.session, win.x + 18, tmuxY + tmuxH / 2, PALETTE.bg, small, 700);
-    const windowW = ctx.measureText(TMUX_STATUS.window).width + 28;
+    text(TMUX_STATUS.session, win.x + 14, tmuxY + tmuxH / 2, PALETTE.bg, small, 700);
+    const windowW = ctx.measureText(TMUX_STATUS.window).width + 22;
     ctx.fillStyle = PALETTE.cyan;
-    ctx.fillRect(win.x + sessionW + 14, tmuxY + 8, windowW, tmuxH - 16);
-    text(TMUX_STATUS.window, win.x + sessionW + 28, tmuxY + tmuxH / 2, PALETTE.bg, small, 700);
-    text(TMUX_STATUS.end, win.x + win.w - 18, tmuxY + tmuxH / 2, PALETTE.muted, small, 400, 'normal', 'right');
+    ctx.fillRect(win.x + sessionW + 11, tmuxY + 6, windowW, tmuxH - 12);
+    text(TMUX_STATUS.window, win.x + sessionW + 22, tmuxY + tmuxH / 2, PALETTE.bg, small, 700);
+    text(TMUX_STATUS.end, win.x + win.w - 14, tmuxY + tmuxH / 2, PALETTE.muted, small, 400, 'normal', 'right');
     ctx.restore();
 
     // Window border and a faint inner glow, as the source's box shadows.

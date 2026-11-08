@@ -39,6 +39,9 @@ const CLOSED = 0.155;
 const LID_THICKNESS = 0.04;
 const CLEARANCE = 0.003;
 
+/** The satin aluminium shared by the deck, the lid, and the poster's flat tones. */
+export const ALUMINIUM = { color: '#d3d6db', roughness: 0.3, metalness: 1 } as const;
+
 export const BODY = {
   width: 3.126,
   depth: 2.212,
@@ -413,7 +416,7 @@ export function lidMatrix(layout: Layout, viewport: Viewport, params: PoseParams
 
 // --- faces for the poster and the tests ----------------------------------------
 
-export type FacePart = 'base' | 'lid' | 'screen' | 'deck' | 'keys' | 'trackpad' | 'stickers';
+export type FacePart = 'base' | 'lid' | 'screen' | 'deck' | 'keys' | 'trackpad';
 
 export interface Face {
   part: FacePart;
@@ -425,7 +428,7 @@ export interface Face {
   depth: number;
   /** True when the polygon winds clockwise on screen, which for an outward face means it faces the camera. */
   facing: boolean;
-  /** The sticker index, for sticker faces. */
+  /** The key index, for key faces. */
   index?: number;
 }
 
@@ -493,39 +496,38 @@ function slabFaces(
   return faces;
 }
 
-export interface StickerFootprint {
-  /** Centre and size on the lid's back, in lid units with the origin at the lid's centre, x to the viewer's right when seen from behind. */
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  rotation: number;
-  footprint: 'rect' | 'ellipse';
-}
+/**
+ * The lid's back face that carries the photographed sticker artwork: a
+ * rounded rectangle a hair inside the lid's plan, just behind the slab.
+ * `lidBackPoint` maps artwork coordinates (u across, v up, both 0..1 as the
+ * WebGL texture reads them) to the hinge frame; u runs against the laptop's
+ * x because the artwork is seen from behind.
+ */
+export const LID_BACK = { width: BODY.width - 0.006, height: BODY.lid.height - 0.006, radius: BODY.lid.planRadius - 0.003, offset: -BODY.lid.thickness / 2 - 0.0006 } as const;
 
-/** A sticker's outline on the lid's back as a closed polyline in lid-back coordinates. */
-export function stickerOutline(s: StickerFootprint, n = 16): Vec2[] {
-  const points: Vec2[] = [];
-  const c = Math.cos(s.rotation * DEG), si = Math.sin(s.rotation * DEG);
-  const place = (u: number, v: number): Vec2 => [s.x + u * c - v * si, s.y + u * si + v * c];
-  if (s.footprint === 'ellipse') {
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      points.push(place((s.w / 2) * Math.cos(a), (s.h / 2) * Math.sin(a)));
-    }
-  } else {
-    for (const [u, v] of roundedRect(0, 0, s.w, s.h, Math.min(s.w, s.h) * 0.18, 3)) points.push(place(u, v));
-  }
-  return points;
+/**
+ * The artwork on that face: Jeffrey's actual sticker collection, a
+ * perspective-rectified, lid-only crop of his own photograph of the machine
+ * (see the README's artwork notes), 2048 px across the face. It is
+ * photographic, so the WebGL material is matte and diffuse-dominant with a
+ * restrained environment response: the photographed light, shadows, and
+ * wear stay as shot and no second shading pass is multiplied in.
+ */
+export const LID_ARTWORK = { path: 'lid-stickers.webp', width: 2048, height: 1448, roughness: 0.62, metalness: 0, envMapIntensity: 0.8 } as const;
+
+export function lidBackPoint(u: number, v: number, out: Vec3 = [0, 0, 0]): Vec3 {
+  out[0] = -(u - 0.5) * LID_BACK.width;
+  out[1] = BODY.lid.height / 2 + (v - 0.5) * LID_BACK.height;
+  out[2] = LID_BACK.offset;
+  return out;
 }
 
 /**
  * Every face of the laptop projected through the camera for the given pose:
  * the base slab, the keyboard well, the keys, the trackpad, the lid slab,
- * the screen, and the stickers on the lid's back. Sorted far to near so the
- * poster can paint them in order.
+ * and the screen. Sorted far to near so the poster can paint them in order.
  */
-export function projectedFaces(layout: Layout, viewport: Viewport, params: PoseParams, stickers: readonly StickerFootprint[] = []): Face[] {
+export function projectedFaces(layout: Layout, viewport: Viewport, params: PoseParams): Face[] {
   const fov = layout.fov;
   const aspect = viewport.width / viewport.height;
   const group = laptopMatrix(layout, viewport, params);
@@ -572,18 +574,12 @@ export function projectedFaces(layout: Layout, viewport: Viewport, params: PoseP
       aspect,
     ),
   );
-  // Stickers on the back: lid-back x runs against the laptop's x, since they are seen from behind.
-  const back = -L.thickness / 2 - 0.001;
-  stickers.forEach((s, i) => {
-    const outline = stickerOutline(s).map(([u, v]) => [-u, v + L.height / 2, back] as Vec3);
-    faces.push(face('stickers', `sticker${i}`, lid, outline, fov, aspect, i));
-  });
 
   // Painter's order, far to near, with each slab's surface details pinned just after their own slab face: the
-  // deck's well, trackpad, and keys follow the base's top; the screen follows the lid's front; the stickers
-  // follow the lid's back in their own order, later ones on top, as the atlas paints them.
+  // deck's well, trackpad, and keys follow the base's top; the screen follows the lid's front. The poster
+  // paints the lid artwork on the lid's back face itself.
   const depthOf = (part: FacePart, name: string) => faces.find((f) => f.part === part && f.name === name)?.depth ?? 0;
-  const baseTop = depthOf('base', 'top'), lidFront = depthOf('lid', 'top'), lidBack = depthOf('lid', 'bottom');
+  const baseTop = depthOf('base', 'top'), lidFront = depthOf('lid', 'top');
   const order = (f: Face): number => {
     switch (f.part) {
       case 'deck':
@@ -593,8 +589,6 @@ export function projectedFaces(layout: Layout, viewport: Viewport, params: PoseP
         return baseTop - 2e-3;
       case 'screen':
         return lidFront - 1e-3;
-      case 'stickers':
-        return lidBack - 1e-3 - (f.index ?? 0) * 1e-6;
       default:
         return f.depth;
     }

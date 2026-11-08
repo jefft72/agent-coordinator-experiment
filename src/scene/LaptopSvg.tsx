@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
-import { BODY, layoutFor, lidMatrix, project, projectedFaces, transformPoint, type Face, type Vec3, type Viewport } from './laptop';
-import { STICKERS } from './stickers';
+import { withBase } from '../lib/base';
+import { BODY, LID_ARTWORK, layoutFor, lidBackPoint, lidMatrix, project, projectedFaces, transformPoint, type Face, type Mat4, type ScreenPoint, type Vec3, type Viewport } from './laptop';
 import { PALETTE } from './terminalSpec';
 import './scene-fallback.css';
+/** Cells across and up the lid: each is drawn with its own affine transform, which approximates the perspective closely at this size. */
+const ARTWORK_GRID = { across: 4, up: 3 } as const;
 
 export interface LaptopSvgProps {
   viewport: Viewport;
@@ -34,9 +36,53 @@ function fillFor(face: Face, id: string): string {
       return '#c3c6cb';
     case 'screen':
       return PALETTE.bg;
-    case 'stickers':
-      return STICKERS[face.index ?? 0]?.base ?? '#f3f1ea';
   }
+}
+
+interface ArtworkCell {
+  /** Screen-space clip polygon of the cell, grown a hair so neighbouring cells never show a seam. */
+  clip: string;
+  /** SVG matrix(a b c d e f) mapping artwork pixels to screen pixels. */
+  transform: string;
+}
+
+/**
+ * The photographed lid artwork on the lid's back face, projected through
+ * the same camera: the face is divided into a few cells, each carrying the
+ * whole image under the affine map that lands its three corners exactly.
+ * Rendered only while the back faces the camera.
+ */
+function artworkCells(lid: Mat4, fov: number, aspect: number, viewport: Viewport): ArtworkCell[] {
+  const { width: iw, height: ih } = LID_ARTWORK;
+  const q: Vec3 = [0, 0, 0];
+  const corner = (u: number, v: number): [number, number] => {
+    const s: ScreenPoint = project(transformPoint(lid, lidBackPoint(u, v, q), q), fov, aspect);
+    return [s.x * viewport.width, s.y * viewport.height];
+  };
+  const cells: ArtworkCell[] = [];
+  for (let j = 0; j < ARTWORK_GRID.up; j++) {
+    for (let i = 0; i < ARTWORK_GRID.across; i++) {
+      const u0 = i / ARTWORK_GRID.across, u1 = (i + 1) / ARTWORK_GRID.across;
+      // v runs up the lid; image rows run down.
+      const v1 = 1 - j / ARTWORK_GRID.up, v0 = 1 - (j + 1) / ARTWORK_GRID.up;
+      const tl = corner(u0, v1), tr = corner(u1, v1), bl = corner(u0, v0), br = corner(u1, v0);
+      const px0 = u0 * iw, px1 = u1 * iw, py0 = (1 - v1) * ih, py1 = (1 - v0) * ih;
+      // Affine from image pixels to screen: x = a px + c py + e, y = b px + d py + f, fitted to the top-left, top-right, and bottom-left corners.
+      const a = (tr[0] - tl[0]) / (px1 - px0), b = (tr[1] - tl[1]) / (px1 - px0);
+      const c = (bl[0] - tl[0]) / (py1 - py0), d = (bl[1] - tl[1]) / (py1 - py0);
+      const e = tl[0] - a * px0 - c * py0, f = tl[1] - b * px0 - d * py0;
+      const cx = (tl[0] + tr[0] + bl[0] + br[0]) / 4, cy = (tl[1] + tr[1] + bl[1] + br[1]) / 4;
+      const grow = ([x, y]: [number, number]) => {
+        const dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy) || 1;
+        return `${(x + (dx / len) * 0.6).toFixed(1)} ${(y + (dy / len) * 0.6).toFixed(1)}`;
+      };
+      cells.push({
+        clip: `M${grow(tl)} L${grow(tr)} L${grow(br)} L${grow(bl)} Z`,
+        transform: `matrix(${[a, b, c, d, e, f].map((n) => n.toFixed(5)).join(' ')})`,
+      });
+    }
+  }
+  return cells;
 }
 
 interface Pane {
@@ -93,12 +139,18 @@ function screenPanes(viewport: Viewport, compact: boolean): Pane[] {
  * The static poster: the laptop at rest in the selected view, drawn from
  * the same faces and projected through the same camera as the WebGL scene
  * at the real viewport size, painted far to near. The screen carries the
- * terminal's pane layout in its palette; the lid's back carries the sticker
- * footprints in their base colours with a pale die-cut edge.
+ * terminal's pane layout in its palette; the lid's back carries the same
+ * photographed sticker artwork as the WebGL scene.
  */
 export function LaptopSvg({ viewport, compact, view, className, testId }: LaptopSvgProps) {
-  const faces = useMemo(() => projectedFaces(layoutFor(compact), viewport, { ...REST, view }, STICKERS), [compact, viewport, view]);
+  const layout = layoutFor(compact);
+  const faces = useMemo(() => projectedFaces(layout, viewport, { ...REST, view }), [layout, viewport, view]);
   const panes = useMemo(() => (view === 0 ? screenPanes(viewport, compact) : []), [viewport, compact, view]);
+  const lidBack = faces.find((f) => f.part === 'lid' && f.name === 'bottom');
+  const artwork = useMemo(
+    () => (lidBack?.facing ? artworkCells(lidMatrix(layout, viewport, { ...REST, view }), layout.fov, viewport.width / viewport.height, viewport) : []),
+    [lidBack?.facing, layout, viewport, view],
+  );
   const id = `${testId}-g`;
   return (
     <svg
@@ -126,14 +178,33 @@ export function LaptopSvg({ viewport, compact, view, className, testId }: Laptop
           <stop offset="0" stopColor="#e2e4e8" />
           <stop offset="1" stopColor="#aeb2b8" />
         </linearGradient>
+        {lidBack && artwork.length > 0 ? (
+          <clipPath id={`${id}-lidback`}>
+            <path d={pathOf(lidBack, viewport)} />
+          </clipPath>
+        ) : null}
+        {artwork.map((cell, i) => (
+          <clipPath id={`${id}-cell${i}`} key={i}>
+            <path d={cell.clip} />
+          </clipPath>
+        ))}
       </defs>
       {faces.map((f) => {
         if (!f.facing) return null;
         const key = `${f.part}-${f.name}`;
         return (
           <g key={key} data-part={f.part} data-face={f.name}>
-            <path d={pathOf(f, viewport)} fill={fillFor(f, id)} stroke={f.part === 'stickers' ? '#f7f6f2' : undefined} strokeWidth={f.part === 'stickers' ? 2 : undefined} strokeLinejoin="round" />
+            <path d={pathOf(f, viewport)} fill={fillFor(f, id)} strokeLinejoin="round" />
             {f.part === 'screen' ? panes.map((pane, i) => <path key={i} d={pane.d} fill={pane.fill} />) : null}
+            {f === lidBack && artwork.length > 0 ? (
+              <g clipPath={`url(#${id}-lidback)`} data-artwork="lid">
+                {artwork.map((cell, i) => (
+                  <g clipPath={`url(#${id}-cell${i})`} key={i}>
+                    <image href={withBase(LID_ARTWORK.path)} width={LID_ARTWORK.width} height={LID_ARTWORK.height} transform={cell.transform} preserveAspectRatio="none" />
+                  </g>
+                ))}
+              </g>
+            ) : null}
           </g>
         );
       })}

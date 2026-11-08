@@ -2,7 +2,6 @@
 import { test, expect } from '@playwright/test';
 import { identity, nav, hackathonProjects } from '../src/content/site';
 import { ASSETS_MEASURE, VIEW_ORBIT_MS } from '../src/scene/laptop';
-import { STICKERS } from '../src/scene/stickers';
 import { TERMINAL_INTERVAL_MS } from '../src/scene/terminalSpec';
 import {
   SETTLED_LOAD_STATES,
@@ -144,7 +143,7 @@ test.describe('opening', () => {
     await expect(fallback.locator('g[data-part="lid"]')).not.toHaveCount(0);
     await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(1);
     await expect(fallback.locator('g[data-part="trackpad"]')).toHaveCount(1);
-    await expect(fallback.locator('g[data-part="stickers"]')).toHaveCount(0);
+    await expect(fallback.locator('g[data-artwork="lid"]')).toHaveCount(0);
     const keys = await fallback.locator('g[data-part="keys"]').count();
     expect(keys, 'the keyboard is drawn key by key').toBeGreaterThan(70);
     const screenBox = await requireBox(fallback.locator('g[data-part="screen"] > path').first());
@@ -154,11 +153,13 @@ test.describe('opening', () => {
     expect(await fallback.locator('g[data-part="screen"] path').count(), 'the terminal pane layout is drawn on the screen').toBeGreaterThan(8);
     await expect(page.locator('canvas')).toHaveCount(0);
 
-    // The poster follows the view control: the lid's back with every sticker, and no screen.
+    // The poster follows the view control: the lid's back carries the photographed sticker artwork, and no screen shows.
     await page.getByTestId('view-control').click();
     await expect(fallback).toHaveAttribute('data-view', 'stickers');
     await expect(htmlRoot(page)).toHaveAttribute('data-view', 'stickers');
-    await expect(fallback.locator('g[data-part="stickers"]')).toHaveCount(STICKERS.length);
+    const artwork = fallback.locator('g[data-artwork="lid"] image');
+    expect(await artwork.count(), 'the artwork is mapped on the lid back in cells').toBeGreaterThanOrEqual(4);
+    await expect(artwork.first()).toHaveAttribute('href', /lid-stickers\.webp$/);
     await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(0);
     await expect(page.getByTestId('view-control')).toHaveText(/View screen/);
     await page.getByTestId('view-control').click();
