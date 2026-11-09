@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HOME, hrefFor, isWorld, parseDestination, sameDestination, type Destination } from './destination';
 
 /**
@@ -114,5 +114,5 @@ export function useRoute(onChange?: (change: RouteChange) => void): Route {
     [navigate],
   );
 
-  return { destination, state, navigate, back };
+  return useMemo(() => ({ destination, state, navigate, back }), [destination, state, navigate, back]);
 }
