@@ -334,14 +334,20 @@ test.describe('opening', () => {
     expect(await page.evaluate(() => window.scrollY), 'a vertical touch scrolls the page').toBeGreaterThan(60);
     expect(await htmlRoot(page).getAttribute('data-laptop-yaw')).toBeNull();
     await scrollTo(page, 0);
-    await page.waitForTimeout(300);
-    // Horizontal: the object turns and the page stays put.
+    // The fling from the vertical touch may still be running; wait until the page has actually come to rest.
+    await expect.poll(async () => {
+      const a = await page.evaluate(() => window.scrollY);
+      await page.waitForTimeout(120);
+      return Math.abs((await page.evaluate(() => window.scrollY)) - a);
+    }).toBe(0);
+    const resting = await page.evaluate(() => window.scrollY);
+    // Horizontal: the object turns and the page stays exactly where it was.
     const cy = box.y + box.height / 2;
     await touch(Array.from({ length: 9 }, (_, i) => [box.x + 20 + ((box.width - 40) * i) / 8, cy] as [number, number]));
     await page.waitForTimeout(300);
     const yaw = Number(await htmlRoot(page).getAttribute('data-laptop-yaw'));
     expect(yaw).toBeGreaterThan(DRAG_SWEEP * 0.6);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await page.evaluate(() => window.scrollY), 'a horizontal touch never scrolls the page').toBe(resting);
     await expect(control).toHaveAttribute('data-dragging', 'false');
   });
 
