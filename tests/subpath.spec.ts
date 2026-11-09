@@ -1,53 +1,21 @@
 /// <reference lib="dom" />
-import { test, expect, type Page } from '@playwright/test';
-import { projectById } from '../src/content/site';
+import { test, expect } from '@playwright/test';
 import {
-  DESTINATIONS,
   collectConsoleErrors,
-  currentRoute,
-  isHomeUrl,
-  enterFrom,
   expectCleanLog,
-  expectHomeSettled,
-  expectScenePlaced,
-  expectWorldSettled,
-  focusedDescription,
-  galleryEnter,
   gotoAndSettle,
-  headerBack,
-  scrollIntoView,
   scrollThroughPage,
-  scrollY,
   skipUnlessProject,
   waitForRenderState,
-  worldArticle,
-  worldTitle,
 } from './helpers';
 
 const BASE_PATH = '/agent-coordinator-experiment/';
 const ASSET_PATTERN = /\.(?:woff2?|ttf|otf|png|jpe?g|svg|webp|avif|gif)$/i;
-const UNDER_BASE = new RegExp(`^(?:https?://[^/]+)?${BASE_PATH.replace(/\//g, '\\/')}`);
 
 test.use({ baseURL: `http://localhost:4174${BASE_PATH}` });
 
-/** Every image on the page decodes from a URL under the base path. */
-async function expectImagesUnderBase(page: Page, scope: string): Promise<void> {
-  const images = page.locator(`${scope} img`);
-  const count = await images.count();
-  expect(count, `${scope} should render at least one image`).toBeGreaterThan(0);
-  for (let i = 0; i < count; i += 1) {
-    const image = images.nth(i);
-    const src = await image.getAttribute('src');
-    expect(src ?? '', `image src ${src} should start with ${BASE_PATH}`).toMatch(UNDER_BASE);
-    if (await image.isHidden()) continue;
-    await expect
-      .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth), { message: `image ${src} should decode` })
-      .toBeGreaterThan(0);
-  }
-}
-
 test.describe('project page base', () => {
-  test('assets, fonts, the scene and every route href resolve under the base path', async ({ page }, testInfo) => {
+  test('assets, fonts, and the scene resolve under the base path', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
     const log = collectConsoleErrors(page);
     const requestedUrls: string[] = [];
@@ -55,18 +23,33 @@ test.describe('project page base', () => {
 
     // Relative to the baseURL, so this lands on /agent-coordinator-experiment/?intro=skip.
     await gotoAndSettle(page, '?intro=skip');
-    expect(currentRoute(page).pathname).toBe(BASE_PATH);
+    expect(new URL(page.url()).pathname).toBe(BASE_PATH);
     const renderState = await waitForRenderState(page, ['ready', 'fallback']);
     testInfo.annotations.push({ type: 'render-state', description: renderState });
 
     await scrollThroughPage(page);
-    await expectImagesUnderBase(page, '#home');
 
-    // Every link into a destination is written against the base, on the gallery, the scenes and the personal terminal.
-    const hrefs = await page.locator('#home a[href*="?project="], #home a[href*="?experience="], #home a[href*="?view="]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href') ?? ''));
-    expect(hrefs.length).toBeGreaterThanOrEqual(DESTINATIONS.length);
-    for (const href of hrefs) expect(href, `route href ${href}`).toMatch(new RegExp(`^${BASE_PATH.replace(/\//g, '\\/')}\\?`));
-    for (const destination of DESTINATIONS) expect(hrefs.some((href) => href.endsWith(destination.query)), `a link to ${destination.query} exists`).toBe(true);
+    // The gallery shows one screenshot at a time; step through it so every image is requested.
+    const next = page.locator('button[data-testid="gallery-uplate-next"]');
+    await next.scrollIntoViewIfNeeded();
+    await next.click();
+    await next.click();
+
+    const images = page.locator('img');
+    const imageCount = await images.count();
+    expect(imageCount, 'the page should render at least one image').toBeGreaterThan(0);
+    for (let i = 0; i < imageCount; i += 1) {
+      const image = images.nth(i);
+      const src = await image.getAttribute('src');
+      expect(src ?? '', `image src ${src} should start with ${BASE_PATH}`).toMatch(new RegExp(`^(?:https?://[^/]+)?${BASE_PATH.replace(/\//g, '\\/')}`));
+      if (await image.isHidden()) continue;
+      await image.scrollIntoViewIfNeeded().catch(() => undefined);
+      await expect
+        .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth), {
+          message: `image ${src} should decode`,
+        })
+        .toBeGreaterThan(0);
+    }
 
     const fonts = await page.evaluate(async () => {
       const faces: FontFace[] = [];
@@ -92,49 +75,4 @@ test.describe('project page base', () => {
 
     expectCleanLog(log);
   });
-
-  test('entering a world and returning keeps the base path, and the world draws its assets under it', async ({ page }, testInfo) => {
-    skipUnlessProject(testInfo, 'desktop');
-    const log = collectConsoleErrors(page);
-    await gotoAndSettle(page, '?intro=skip');
-    const { scrollY: left } = await enterFrom(page, galleryEnter(page, 'opencraft'));
-    await expectWorldSettled(page, 'opencraft');
-    expect(currentRoute(page)).toEqual({ pathname: BASE_PATH, search: '?project=opencraft', hash: '' });
-    await expect(headerBack(page)).toHaveAttribute('href', `${BASE_PATH}#hackathons`);
-    await expectImagesUnderBase(page, '#world');
-
-    await page.goBack();
-    await expectHomeSettled(page);
-    expect(currentRoute(page).pathname).toBe(BASE_PATH);
-    expect(isHomeUrl(page), `home URL, was ${page.url()}`).toBe(true);
-    expect(Math.abs((await scrollY(page)) - left)).toBeLessThanOrEqual(2);
-    expect(await focusedDescription(page)).toBe('[data-testid=gallery-enter-opencraft]');
-
-    // The personal scene's photograph and the UPlate screens are public assets too.
-    await scrollIntoView(page.locator('#about'));
-    await expectImagesUnderBase(page, '#about');
-    await enterFrom(page, page.getByTestId('ventures-enter-uplate'));
-    await expectWorldSettled(page, 'uplate');
-    await expectImagesUnderBase(page, '#world');
-    await expect(page.locator('[data-testid^="screen-uplate-"] img')).toHaveCount(projectById.uplate.evidence.length);
-    expectCleanLog(log);
-  });
-
-  for (const destination of DESTINATIONS.filter((item) => ['judi', 'uplate', 'background'].includes(item.id))) {
-    test(`a direct load of ${destination.query} under the base path opens the world and Back lands on #${destination.parent}`, async ({ page }, testInfo) => {
-      skipUnlessProject(testInfo, 'desktop');
-      const log = collectConsoleErrors(page);
-      await page.goto(destination.query);
-      expect(currentRoute(page)).toEqual({ pathname: BASE_PATH, search: destination.query, hash: '' });
-      await expectWorldSettled(page, destination.id);
-      await expect(worldTitle(page, destination.id)).toHaveText(destination.title);
-      await expect(worldArticle(page, destination.id)).toBeVisible();
-      await expect(headerBack(page)).toHaveAttribute('href', `${BASE_PATH}#${destination.parent}`);
-      await headerBack(page).click();
-      await expectHomeSettled(page);
-      expect(currentRoute(page)).toEqual({ pathname: BASE_PATH, search: '', hash: `#${destination.parent}` });
-      await expectScenePlaced(page, destination.parent);
-      expectCleanLog(log);
-    });
-  }
 });

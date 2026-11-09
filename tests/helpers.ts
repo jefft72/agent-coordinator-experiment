@@ -37,40 +37,12 @@ export function skipIntroButton(page: Page): Locator {
   return page.locator('button[data-testid="skip-intro"]');
 }
 
-export function siteHeader(page: Page): Locator {
-  return page.locator('header[data-testid="site-header"]');
+export function article(page: Page, id: string): Locator {
+  return page.locator(`article[data-testid="project-${id}"]`);
 }
 
-/** The home document, which stays mounted (hidden) while a world is shown. */
-export function home(page: Page): Locator {
-  return page.locator('#home[data-testid="home"]');
-}
-
-/** The container of the current world route, present only while a world is rendered. */
-export function worldRoot(page: Page): Locator {
-  return page.locator('#world[data-testid="world"]');
-}
-
-/** The one persistent Back control in the header while a world is the document. */
-export function headerBack(page: Page): Locator {
-  return page.getByTestId('back-to-work');
-}
-
-/** The clone that flies between the gallery and a world's hero while a transition runs. */
-export function flightClone(page: Page): Locator {
-  return page.locator('.flight');
-}
-
-export function galleryPanel(page: Page, id: string): Locator {
-  return page.getByTestId(`gallery-panel-${id}`);
-}
-
-export function galleryEnter(page: Page, id: string): Locator {
-  return page.getByTestId(`gallery-enter-${id}`);
-}
-
-export function galleryAward(page: Page, id: string): Locator {
-  return page.getByTestId(`gallery-award-${id}`);
+export function chapter(page: Page, id: string): Locator {
+  return page.locator(`section[data-testid="chapter-${id}"]`);
 }
 
 export function contributionTab(page: Page, project: string, id: string): Locator {
@@ -94,16 +66,6 @@ export async function scrollTo(page: Page, top: number): Promise<void> {
   await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top);
 }
 
-export function scrollY(page: Page): Promise<number> {
-  return page.evaluate(() => window.scrollY);
-}
-
-/** Scrolls the element to the top of the viewport instantly and lets the zone tracker settle. */
-export async function scrollIntoView(locator: Locator, block: ScrollLogicalPosition = 'start'): Promise<void> {
-  await locator.evaluate((el, block) => el.scrollIntoView({ block, behavior: 'instant' }), block);
-  await locator.page().waitForTimeout(150);
-}
-
 /** WCAG contrast ratio between two CSS rgb()/rgba() colours; an alpha below 1 is treated as opaque for a conservative check. */
 export function contrastRatio(foreground: string, background: string): number {
   const channel = (value: number) => {
@@ -118,6 +80,23 @@ export function contrastRatio(foreground: string, background: string): number {
   const a = luminance(foreground);
   const b = luminance(background);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/**
+ * Contrast of text as it is actually seen: the colour's alpha and the element's
+ * opacity are composited over the background before the ratio is measured.
+ */
+export function compositedContrast(foreground: string, background: string, opacity = 1): number {
+  const parse = (color: string) => {
+    const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+    if (!match) throw new Error(`unparsable colour ${color}`);
+    return { rgb: [Number(match[1]), Number(match[2]), Number(match[3])], alpha: match[4] === undefined ? 1 : Number(match[4]) };
+  };
+  const text = parse(foreground);
+  const field = parse(background);
+  const coverage = text.alpha * opacity;
+  const seen = text.rgb.map((channel, i) => Math.round(channel * coverage + field.rgb[i] * (1 - coverage)));
+  return contrastRatio(`rgb(${seen.join(', ')})`, `rgb(${field.rgb.join(', ')})`);
 }
 
 /** Skips the current test unless it runs in the named project. */
@@ -167,33 +146,6 @@ export async function recordLoadStates(page: Page): Promise<void> {
 /** The load states recorded by recordLoadStates, oldest first. */
 export function loadStateHistory(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __loadStates?: string[] }).__loadStates ?? []);
-}
-
-/**
- * Counts every flight clone ever attached to the body, from before the app
- * mounts, so a test can prove that no flight happened at all (reduced motion)
- * rather than only that none is left.
- */
-export async function recordFlights(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const counter = { count: 0 };
-    (window as unknown as { __flights: { count: number } }).__flights = counter;
-    const observer = new MutationObserver((records) => {
-      for (const record of records) {
-        record.addedNodes.forEach((node) => {
-          if (node instanceof HTMLElement && node.classList.contains('flight')) counter.count += 1;
-        });
-      }
-    });
-    const start = () => observer.observe(document.body, { childList: true });
-    if (document.body) start();
-    else document.addEventListener('DOMContentLoaded', start, { once: true });
-  });
-}
-
-/** The number of flight clones recorded by recordFlights. */
-export function flightCount(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { __flights?: { count: number } }).__flights?.count ?? 0);
 }
 
 /** Durations of every User Timing measure with the given name, in the order they were recorded. */
@@ -249,18 +201,11 @@ export function expectCleanLog(log: ConsoleLog): void {
   expect(log.failedRequests, `failed requests:\n${log.failedRequests.join('\n')}`).toEqual([]);
 }
 
-export interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 /** Resolves the bounding box or fails with the selector in the message. */
-export async function requireBox(locator: Locator): Promise<Box> {
+export async function requireBox(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   const box = await locator.boundingBox();
   expect(box, `${locator.toString()} has no bounding box`).not.toBeNull();
-  return box as Box;
+  return box as { x: number; y: number; width: number; height: number };
 }
 
 /**
@@ -280,27 +225,6 @@ export async function expectInViewport(locator: Locator, viewportHeight?: number
         return 'in viewport';
       },
       { message: `${locator.toString()} should be within the viewport` },
-    )
-    .toBe('in viewport');
-}
-
-/** Asserts the element's whole box lies inside the viewport, polling while layout settles. */
-export async function expectFullyInViewport(locator: Locator, label?: string): Promise<void> {
-  const page = locator.page();
-  const viewport = page.viewportSize() ?? { width: 0, height: 0 };
-  await expect
-    .poll(
-      async () => {
-        const box = await locator.boundingBox();
-        if (!box) return 'no bounding box';
-        if (box.width < 1 || box.height < 1) return 'empty box';
-        if (box.y < -1) return `top ${Math.round(box.y)} is above the viewport`;
-        if (box.y + box.height > viewport.height + 1) return `bottom ${Math.round(box.y + box.height)} is below the ${viewport.height}px viewport`;
-        if (box.x < -1) return `left ${Math.round(box.x)} is left of the viewport`;
-        if (box.x + box.width > viewport.width + 1) return `right ${Math.round(box.x + box.width)} is right of the ${viewport.width}px viewport`;
-        return 'in viewport';
-      },
-      { message: `${label ?? locator.toString()} should be fully within the first viewport` },
     )
     .toBe('in viewport');
 }
@@ -342,21 +266,6 @@ export function focusedHref(page: Page): Promise<string | null> {
   });
 }
 
-/** A short description of the focused element: its test id, or its tag and id, so a failure names what actually had focus. */
-export function focusedDescription(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const active = document.activeElement;
-    if (!active) return 'none';
-    const testId = active.getAttribute('data-testid');
-    if (testId) return `[data-testid=${testId}]`;
-    const hotspot = active.getAttribute('data-hotspot');
-    if (hotspot) return `[data-hotspot=${hotspot}]`;
-    const id = active.id ? `#${active.id}` : '';
-    const href = active.getAttribute('href');
-    return `${active.tagName.toLowerCase()}${id}${href ? `[href=${href}]` : ''}`;
-  });
-}
-
 /** Presses Tab until the locator is focused. Returns false when the budget runs out. */
 export async function tabUntilFocused(page: Page, locator: Locator, maxTabs = 12): Promise<boolean> {
   for (let i = 0; i < maxTabs; i += 1) {
@@ -382,7 +291,8 @@ export async function shiftTabUntilHref(page: Page, href: string, maxTabs = 12):
  * viewport. Polls because smooth scrolling may still be in flight.
  */
 export async function expectAnchorPlaced(page: Page, id: string): Promise<void> {
-  const headerBox = await requireBox(siteHeader(page));
+  const header = page.locator('header[data-testid="site-header"]');
+  const headerBox = await requireBox(header);
   const headerBottom = headerBox.y + headerBox.height;
   const viewportHeight = page.viewportSize()?.height ?? 0;
   const heading = page.locator(`#${id} h2, #${id} h3`).first();
@@ -400,28 +310,6 @@ export async function expectAnchorPlaced(page: Page, id: string): Promise<void> 
         return 'placed';
       },
       { message: `#${id} heading placement`, timeout: 8_000 },
-    )
-    .toBe('placed');
-}
-
-/**
- * Asserts that the home scene `#id` has been brought to the top of the
- * viewport: its top edge at or just under the fixed header. The gallery,
- * experience and ventures scenes pad for the header themselves, so their
- * top may sit at 0; the About scene has a scroll margin of the header height.
- */
-export async function expectScenePlaced(page: Page, id: string): Promise<void> {
-  const headerBox = await requireBox(siteHeader(page));
-  await expect
-    .poll(
-      async () => {
-        const box = await page.locator(`#${id}`).boundingBox();
-        if (!box) return 'no box';
-        if (box.y < -2) return `top ${Math.round(box.y)} is above the viewport`;
-        if (box.y > headerBox.height + 2) return `top ${Math.round(box.y)} is below the header`;
-        return 'placed';
-      },
-      { message: `#${id} should start at the top of the viewport`, timeout: 8_000 },
     )
     .toBe('placed');
 }
@@ -449,99 +337,11 @@ export async function waitForScrollIdle(page: Page, quiet = 300, timeout = 8_000
   );
 }
 
-/* Route destinations ------------------------------------------------------ */
-
-export type HomeScene = 'hackathons' | 'experience' | 'ventures' | 'about' | 'contact';
-
-export interface DestinationCase {
-  /** The route id, which also names the world's test id, heading id and Back link. */
-  id: 'animalabs' | 'opencraft' | 'diffex' | 'uplate' | 'judi' | 'rtx' | 'background';
-  /** The query that addresses the destination, relative to the deployment base. */
-  query: string;
-  /** The world's heading. */
-  title: RegExp;
-  /** The home scene a direct load's Back returns to. */
-  parent: HomeScene;
-  /** The test id of the home control that enters the destination, when one single control does. */
-  origin?: string;
-  /** Project destinations with an award and a picture. */
-  hackathon?: boolean;
+export function scrollY(page: Page): Promise<number> {
+  return page.evaluate(() => window.scrollY);
 }
 
-export const DESTINATIONS: readonly DestinationCase[] = [
-  { id: 'animalabs', query: '?project=animalabs', title: /^AnimaLabs$/, parent: 'hackathons', origin: 'gallery-enter-animalabs', hackathon: true },
-  { id: 'opencraft', query: '?project=opencraft', title: /^OpenCraft$/, parent: 'hackathons', origin: 'gallery-enter-opencraft', hackathon: true },
-  { id: 'judi', query: '?experience=judi', title: /^Judi\s*Health$/, parent: 'experience', origin: 'experience-enter-judi' },
-  { id: 'rtx', query: '?experience=rtx', title: /^Purdue Data Mine \/ RTX$/, parent: 'experience', origin: 'experience-enter-rtx' },
-  { id: 'diffex', query: '?project=diffex', title: /^Diffex$/, parent: 'ventures', origin: 'ventures-enter-diffex' },
-  { id: 'uplate', query: '?project=uplate', title: /^UPlate$/, parent: 'ventures', origin: 'ventures-enter-uplate' },
-  { id: 'background', query: '?view=background', title: /^Background$/, parent: 'about' },
-];
-
-/** The world article of a destination, by the test id the helpers give it. */
-export function worldArticle(page: Page, id: DestinationCase['id']): Locator {
-  return page.getByTestId(id === 'background' ? 'background-world' : `world-${id}`);
-}
-
-/** The single h1 of a world. */
-export function worldTitle(page: Page, id: DestinationCase['id']): Locator {
-  return page.locator(`h1#world-title-${id}`);
-}
-
-/** The world's expanding hero surface. */
-export function worldVisual(page: Page): Locator {
-  return worldRoot(page).locator('[data-world-visual]').first();
-}
-
-/** True when the URL addresses no world: no project, experience or view parameter (other parameters such as intro=skip may remain). */
-export function isHomeUrl(page: Page): boolean {
-  const params = new URL(page.url()).searchParams;
-  return !params.has('project') && !params.has('experience') && !params.has('view');
-}
-
-/** The pathname and query of the current URL, so root and subpath builds share one assertion. */
-export function currentRoute(page: Page): { pathname: string; search: string; hash: string } {
-  const url = new URL(page.url());
-  return { pathname: url.pathname, search: url.search, hash: url.hash };
-}
-
-/**
- * Waits until a world is the document: the route is marked, no transition is
- * running, the world container is present with its article, and the home is
- * hidden. The flight clone must be gone.
- */
-export async function expectWorldSettled(page: Page, id: DestinationCase['id'], timeout = 10_000): Promise<void> {
-  await expect(htmlRoot(page)).toHaveAttribute('data-route', 'world', { timeout });
-  await expect(htmlRoot(page)).not.toHaveAttribute('data-transition', /.+/, { timeout });
-  await expect(page.locator('main[data-phase]')).toHaveAttribute('data-phase', 'world', { timeout });
-  await expect(worldArticle(page, id)).toBeVisible({ timeout });
-  await expect(home(page)).toBeHidden();
-  await expect(flightClone(page)).toHaveCount(0);
-  await expect(siteHeader(page)).toHaveAttribute('data-mode', 'world');
-}
-
-/**
- * Waits until the home is the document again: route idle, home visible, the
- * world container removed and no flight left behind.
- */
-export async function expectHomeSettled(page: Page, timeout = 10_000): Promise<void> {
-  await expect(htmlRoot(page)).toHaveAttribute('data-route', 'home', { timeout });
-  await expect(htmlRoot(page)).not.toHaveAttribute('data-transition', /.+/, { timeout });
-  await expect(page.locator('main[data-phase]')).toHaveAttribute('data-phase', 'idle', { timeout });
-  await expect(home(page)).toBeVisible();
-  await expect(worldRoot(page)).toHaveCount(0);
-  await expect(flightClone(page)).toHaveCount(0);
-  await expect(siteHeader(page)).toHaveAttribute('data-mode', 'home');
-}
-
-/**
- * Activates a home control that enters a world with an ordinary click: it is
- * scrolled into view first so the reader's scroll position is a real one.
- */
-export async function enterFrom(page: Page, origin: Locator): Promise<{ scrollY: number }> {
-  await origin.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(150);
-  const before = await scrollY(page);
-  await origin.click();
-  return { scrollY: before };
+export async function scrollIntoView(locator: Locator, block: ScrollLogicalPosition = 'start'): Promise<void> {
+  await locator.evaluate((el, block) => el.scrollIntoView({ block, behavior: 'instant' }), block);
+  await locator.page().waitForTimeout(150);
 }

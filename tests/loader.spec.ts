@@ -137,13 +137,14 @@ test.describe('loader', () => {
     await expectAnchorPlaced(page, 'hackathons');
   });
 
-  test('a direct load of a world is its own page: no intro, no wait for the opening scene', async ({ page }) => {
+  test('a legacy project link bypasses the intro and lands on its restored project', async ({ page }) => {
     await recordLoadStates(page);
     await page.goto('/?project=opencraft&scene=stall', { waitUntil: 'commit' });
     await expect(htmlRoot(page)).toHaveAttribute('data-load-state', 'bypassed', { timeout: 4_000 });
     await expect(intro(page)).toBeHidden();
-    await expect(page.locator('h1#world-title-opencraft')).toBeVisible();
-    expect(await loadStateHistory(page), 'the loader never plays for a world').not.toContain('reveal');
+    await expect(page).toHaveURL(/#project-opencraft$/);
+    await expect(page.locator('h3#project-title-opencraft')).toBeVisible();
+    expect(await loadStateHistory(page), 'the loader never plays for a project link').not.toContain('reveal');
   });
 
   test('reduced motion settles quickly without the intro', async ({ page }) => {

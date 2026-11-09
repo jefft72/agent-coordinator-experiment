@@ -137,16 +137,3 @@ canvas {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-
-/* Body copy and the one-paragraph summary used by the factual interactions. */
-.body {
-  font: 400 var(--body-size) / 1.5 var(--text);
-  color: var(--paper);
-}
-.body p + p {
-  margin-top: 10px;
-}
-.summary {
-  font: 500 var(--lead-size) / 1.35 var(--text);
-  color: var(--paper);
-}

@@ -40,17 +40,20 @@ export function installMotionControllers(): () => void {
 
   let lastState: HandoffState | null = null;
   const onScroll = () => {
-    if (root.dataset.route === 'world') {
-      // A world is the document: the opening is hidden and the scene rests.
-      motion.active = false;
-      publishActive();
-      return;
-    }
     const vh = window.innerHeight || 1;
     const y = window.scrollY || 0;
     const opening = document.getElementById('opening');
     const end = Math.max(1, opening?.offsetHeight ?? vh);
-    const progress = clamp01(y / end);
+    // A native chapter anchor lands beneath the fixed header, slightly before
+    // the runway's absolute end. That is a completed entrance, not a tiny
+    // projected screen. Ordinary scrolling still traverses the entire path.
+    let destination: HTMLElement | null = null;
+    try {
+      destination = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+    } catch { /* Ignore malformed fragments, as native navigation does. */ }
+    const header = document.querySelector<HTMLElement>('[data-testid="site-header"]');
+    const anchored = Boolean(destination?.closest('.chapter')) && y >= end - (header?.offsetHeight ?? 0) - 1;
+    const progress = anchored ? 1 : clamp01(y / end);
     const fold = motion.reducedMotion ? 0 : easeInOut(clamp01((progress - FOLD_START) / (FOLD_END - FOLD_START)));
     motion.fold = fold;
     motion.intro = progress;
@@ -98,6 +101,7 @@ export function installMotionControllers(): () => void {
 
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
+  window.addEventListener('hashchange', onScroll);
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   document.documentElement.addEventListener('pointerleave', onPointerLeave);
   window.addEventListener('blur', onPointerLeave);
@@ -113,19 +117,18 @@ export function installMotionControllers(): () => void {
     }
     onScroll();
   };
-  window.addEventListener('jt:route', onScroll);
   window.addEventListener('jt:intro-runway', onSceneState);
   onScroll();
 
   return () => {
     window.removeEventListener('scroll', onScroll);
     window.removeEventListener('resize', onScroll);
+    window.removeEventListener('hashchange', onScroll);
     window.removeEventListener('pointermove', onPointerMove);
     document.documentElement.removeEventListener('pointerleave', onPointerLeave);
     window.removeEventListener('blur', onPointerLeave);
     document.removeEventListener('visibilitychange', onVisibility);
     reduced.removeEventListener('change', onReduced);
-    window.removeEventListener('jt:route', onScroll);
     window.removeEventListener('jt:intro-runway', onSceneState);
     delete root.dataset.handoff;
     delete root.dataset.introStage;

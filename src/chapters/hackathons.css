@@ -1,0 +1,291 @@
+/* Chapter 01. The entry is on the plum surface; the two spreads are authored
+   viewport-scale compositions with the media on opposite sides. */
+
+.hack__index {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 48px;
+  margin-top: 30px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.hack__index-name {
+  display: inline-block;
+  font: 900 var(--row-size) / 0.86 var(--display);
+  text-transform: uppercase;
+  color: var(--paper);
+  text-decoration: none;
+}
+.hack__index-name:hover,
+.hack__index-name:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.12em;
+}
+.hack__index-event {
+  margin-top: 8px;
+}
+.hack__index-titles {
+  margin-top: 4px;
+}
+.hack__index-titles li {
+  font: 600 var(--body-size) / 1.3 var(--text);
+  color: var(--paper);
+}
+.hack__index-titles li + li {
+  margin-top: 2px;
+}
+
+/* Spreads. The first follows the index closely so the real media is inside
+   the chapter's first viewport; the second keeps more air above it because
+   the surface changes there. */
+
+.spread {
+  position: relative;
+  margin-top: 28px;
+  padding: 48px 0 112px;
+  background: var(--field);
+  scroll-margin-top: var(--header-clearance);
+}
+.spread + .spread {
+  margin-top: 0;
+}
+.spread--media-left {
+  padding-top: 112px;
+}
+
+/* Arrival: the title block slides in from its text side and settles first;
+   the media frame opens from the outer edge toward it over a longer, visible
+   interval (the spread's reveal span is 0.8 of the viewport), the picture
+   easing from a slightly tighter crop until it holds undistorted for reading.
+   Inside that window the recognition arrives as one movement with the proof:
+   the award rule draws from the text side toward the opening picture while
+   the award titles settle eight pixels down into their baseline, from a fifth
+   of the reveal to seven tenths, so every title is fully readable well before
+   the summary beneath it reaches the reading zone and before the crop has
+   finished opening. OpenCraft mirrors every direction. The lower parts arrive
+   on their own. */
+@media (prefers-reduced-motion: no-preference) {
+  .spread__head {
+    --slide: -56px;
+    --settle: min(1, calc(var(--reveal, 1) * 1.6));
+    transform: translateX(calc((1 - var(--settle)) * var(--slide)));
+    opacity: var(--settle);
+  }
+  .spread--media-left .spread__head {
+    --slide: 56px;
+  }
+  .spread__head .award {
+    --award: min(1, max(0, (var(--reveal, 1) - 0.2) / 0.5));
+  }
+  .spread__head .award::before {
+    transform: scaleX(var(--award));
+    transform-origin: left center;
+  }
+  .spread--media-left .spread__head .award::before {
+    transform-origin: right center;
+  }
+  .spread__head .award__titles li {
+    transform: translateY(calc((1 - var(--award)) * 8px));
+    opacity: var(--award);
+  }
+  .spread__media {
+    clip-path: inset(0 0 0 calc((1 - var(--reveal, 1)) * 34%));
+  }
+  .spread--media-left .spread__media {
+    clip-path: inset(0 calc((1 - var(--reveal, 1)) * 34%) 0 0);
+  }
+  .spread__media img {
+    --drift: -4%;
+    transform: translateX(calc((1 - var(--reveal, 1)) * var(--drift))) scale(calc(1 + (1 - var(--reveal, 1)) * 0.12));
+  }
+  .spread--media-left .spread__media img {
+    --drift: 4%;
+  }
+}
+
+/* The cover event. On desktop the OpenCraft media holds at the top of the
+   viewport while its right column reads past, then the Experience surface
+   rises over the held media (Experience starts 32vh above the end of this
+   chapter), and the media sinks back under it through --covered. The text
+   stays in normal flow throughout; phones and reduced motion keep the plain
+   document order. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .spread--media-left {
+    padding-bottom: 0;
+  }
+  /* A grid item sticks only within its own grid area, so the tail is a fifth
+     row the media area spans: the overlap plus a margin, so the paper edge
+     never reaches the proof links while the media is still held. */
+  .spread--media-left .spread__grid {
+    grid-template-rows: auto auto auto auto calc(32vh + 56px);
+    grid-template-areas:
+      'media head'
+      'media contrib'
+      'media flow'
+      'media proof'
+      'media .';
+  }
+  .spread--media-left .spread__media {
+    position: sticky;
+    top: calc(var(--header-clearance) + 16px);
+  }
+}
+
+.spread__grid {
+  display: grid;
+  column-gap: 56px;
+  row-gap: 40px;
+  align-items: start;
+  min-height: calc(100svh - var(--header-clearance));
+}
+.spread--media-right .spread__grid {
+  grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+  grid-template-areas:
+    'head media'
+    'contrib media'
+    'contrib flow'
+    'proof flow';
+}
+/* OpenCraft changes the composition: the media holds the whole left column
+   while the title, controls, schematic, and proof read down the right. */
+.spread--media-left .spread__grid {
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  grid-template-areas:
+    'media head'
+    'media contrib'
+    'media flow'
+    'media proof';
+}
+.spread--media-left .spread__flow .flow__steps {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.spread--media-left .spread__flow .flow__step {
+  display: grid;
+  grid-template-columns: 2.5em 1fr;
+  column-gap: 12px;
+  padding-top: 10px;
+}
+.spread--media-left .spread__flow .flow__step::before {
+  margin-bottom: 0;
+  padding-top: 3px;
+}
+.spread--media-left .spread__flow .flow__step-note {
+  grid-column: 2;
+}
+.spread--media-left .spread__flow,
+.spread--media-left .spread__proof {
+  align-self: start;
+}
+.spread__head {
+  grid-area: head;
+}
+.spread__media {
+  grid-area: media;
+  align-self: start;
+}
+.spread__contrib {
+  grid-area: contrib;
+  align-self: start;
+}
+.spread__flow {
+  grid-area: flow;
+  align-self: end;
+}
+.spread__proof {
+  grid-area: proof;
+  align-self: end;
+}
+
+.spread__kicker {
+  color: var(--paper-dim);
+}
+.spread__head .project__title {
+  margin-top: 10px;
+}
+/* The award block is the spread's recognition: a hairline rule above the
+   event, the exact titles, and the proof link. The rule is a pseudo-element
+   so the arrival can draw it without changing the block's box. */
+.spread__head .award {
+  position: relative;
+  margin-top: 22px;
+  padding-top: 14px;
+}
+.spread__head .award::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--rule);
+}
+.award__proof {
+  display: inline-block;
+  margin-top: 10px;
+  font: 500 var(--small-size) / 1.3 var(--text);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.spread__summary {
+  margin-top: 26px;
+  max-width: 42ch;
+}
+.spread__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font: 500 var(--small-size) / 1.35 var(--text);
+  color: var(--paper-dim);
+}
+.spread__role {
+  margin-bottom: 12px;
+}
+
+/* The media keeps its real aspect ratio; the surface shows around it. */
+.spread__media img {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+@media (max-width: 1023px) {
+  .spread--media-right .spread__grid,
+  .spread--media-left .spread__grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'head'
+      'media'
+      'contrib'
+      'flow'
+      'proof';
+    min-height: 0;
+    row-gap: 32px;
+  }
+  .spread__flow,
+  .spread__proof {
+    align-self: start;
+  }
+}
+
+@media (max-width: 767px) {
+  .hack__index {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    margin-top: 32px;
+  }
+  .spread {
+    margin-top: 32px;
+    padding: 40px 0 72px;
+  }
+  .spread--media-left {
+    padding-top: 72px;
+  }
+  .spread__summary {
+    margin-top: 20px;
+  }
+}

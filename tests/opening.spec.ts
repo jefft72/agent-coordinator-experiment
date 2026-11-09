@@ -12,9 +12,7 @@ import {
   expectCleanLog,
   expectInViewport,
   focusedHref,
-  galleryAward,
-  galleryEnter,
-  galleryPanel,
+  article,
   gotoAndSettle,
   htmlRoot,
   measureDurations,
@@ -72,7 +70,7 @@ test.describe('opening', () => {
       const award = project.award;
       expect(award, `${project.id} should carry an award`).toBeDefined();
       if (!award) continue;
-      const block = galleryAward(page, project.id);
+      const block = page.getByTestId(`award-${project.id}`);
       await expect(block).toContainText(award.event);
       for (const { outcome, title } of award.titles) {
         await expect(block).toContainText(outcome);
@@ -450,7 +448,7 @@ test.describe('opening', () => {
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
     expect(end, 'the introduction has its scroll runway').toBe(Math.round(INTRO_HEIGHTS * Math.max(560, viewport.height)));
     await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'rest');
-    const gallery = page.locator('section#hackathons');
+    const gallery = page.locator('.intro-destination');
     const rect = () => gallery.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), visibility: getComputedStyle(el).visibility, transform: getComputedStyle(el).transform };
@@ -527,9 +525,9 @@ test.describe('opening', () => {
     const gallery = await requireBox(page.locator('section#hackathons'));
     expect([Math.round(gallery.x) + 0, Math.round(gallery.y) + 0, Math.round(gallery.width)]).toEqual([0, 0, viewport.width]);
     // Nothing invisible sits over the landing: the gallery's own control is what the pointer finds.
-    const enter = await requireBox(galleryEnter(page, 'animalabs'));
-    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid') ?? '', [enter.x + enter.width / 2, enter.y + enter.height / 2]);
-    expect(hit).toBe('gallery-enter-animalabs');
+    const enter = await requireBox(page.locator('.hack__index a[href="#project-animalabs"]'));
+    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? '', [enter.x + enter.width / 2, enter.y + enter.height / 2]);
+    expect(hit).toBe('#project-animalabs');
     await expect(skip).toBeHidden();
   });
 
@@ -539,7 +537,7 @@ test.describe('opening', () => {
     await gotoAndSettle(page, '/?intro=skip');
     await expect(scene(page)).toHaveAttribute('data-render-state', 'ready', { timeout: 15_000 });
     const end = await openingHeight(page);
-    await scrollTo(page, Math.round(end * 0.8));
+    await scrollTo(page, Math.round(end * (PANE_START + (1 - PANE_START) * 0.4)));
     await page.waitForTimeout(300);
     await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'pane');
     await page.evaluate(() => {
@@ -804,7 +802,7 @@ test.describe('opening', () => {
     expect(rest.identityBottom, 'the lines stay above the name').toBeLessThan(rest.nameTop);
   });
 
-  test('mobile: the name fits, Hackathons follows it, and both awards read in sequence under the picture', async ({ page }, testInfo) => {
+  test('mobile: the name fits, Hackathons follows it, and both awards read in sequence', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'mobile');
     await gotoAndSettle(page, '/?intro=skip');
 
@@ -816,7 +814,7 @@ test.describe('opening', () => {
     const headingBox = await requireBox(page.locator('h2#hackathons-heading'));
     expect(headingBox.y, 'the Hackathons heading should sit below the name').toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
 
-    const panel = galleryPanel(page, 'animalabs');
+    const panel = article(page, 'animalabs');
     await scrollIntoView(panel);
     await expect(panel).toBeVisible();
 
@@ -827,19 +825,17 @@ test.describe('opening', () => {
 
     let previousTop = Number.NEGATIVE_INFINITY;
     for (const { title } of award.titles) {
-      const titleNode = galleryAward(page, 'animalabs').getByText(title).first();
+      const titleNode = page.getByTestId('award-animalabs').getByText(title).first();
       await titleNode.scrollIntoViewIfNeeded();
       await expect(titleNode, `award title "${title}"`).toBeVisible();
       const box = await requireBox(titleNode);
       expect(box.y, `"${title}" should follow the previous award`).toBeGreaterThanOrEqual(previousTop);
       previousTop = box.y;
     }
-    // Single column: the picture, then the name band with its action, then the award strip.
-    const media = await requireBox(page.getByTestId('gallery-media-animalabs'));
-    const enter = await requireBox(galleryEnter(page, 'animalabs'));
-    const awardBox = await requireBox(galleryAward(page, 'animalabs'));
-    expect(enter.y, 'the name band follows the picture').toBeGreaterThanOrEqual(media.y + media.height - 1);
-    expect(awardBox.y, 'the award follows the name band').toBeGreaterThanOrEqual(enter.y + enter.height - 1);
+    // The restored spread keeps its title and awards above its media in the phone's reading order.
+    const media = await requireBox(panel.locator('.spread__media'));
+    const awardBox = await requireBox(page.getByTestId('award-animalabs'));
+    expect(media.y, 'the picture follows the award block').toBeGreaterThanOrEqual(awardBox.y + awardBox.height - 1);
     expect(media.x).toBeGreaterThanOrEqual(0);
     expect(media.x + media.width).toBeLessThanOrEqual(390 + 1);
   });
