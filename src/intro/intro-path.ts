@@ -11,7 +11,10 @@
  * right across the keyboard, y up from the deck, z toward the front edge).
  */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { BODY, clampPitch, type Bounds, type Viewport } from '../scene/laptop';
+import { BODY, clampPitch, type Bounds, type CameraFrame, type Viewport } from '../scene/laptop';
+import { FALL_DEPTH, buildMembers, type Member } from './shaft';
+
+export { FALL_DEPTH };
 import { editorPaneRect } from '../scene/terminalTexture';
 
 const DEG = Math.PI / 180;
@@ -142,8 +145,7 @@ export function spline(keys: readonly Key[], p: number, out: number[] = []): num
 
 // --- the authored keys -------------------------------------------------------------
 
-/** Where the laptop is in the shaft: it hangs at rest, falls hard through the middle of the introduction, and settles 70 units down. */
-export const FALL_DEPTH = 70;
+/** Where the laptop is in the shaft: it hangs at rest, falls hard through the middle of the introduction, and settles FALL_DEPTH units down. */
 export const LAPTOP_POSITION: Key[] = [
   { p: 0, v: [0, 0, 0] },
   { p: OPEN_START, v: [0, 0, 0] },
@@ -501,4 +503,101 @@ export function restBounds(viewport: Viewport, pad = 0.015): Bounds {
   bounds.top = Math.max(0, bounds.top - pad);
   bounds.bottom = Math.min(1, bounds.bottom + pad);
   return bounds;
+}
+
+// --- the poster ---------------------------------------------------------------------
+
+export interface PosterPolygon {
+  /** Screen-fraction points, in order. */
+  points: Array<[number, number]>;
+  /** 0 dark to 1 lit, after the key light and the fog. */
+  shade: number;
+  depth: number;
+}
+
+export interface PosterFrame extends CameraFrame {
+  /** The shaft's members in front of the camera, far to near, as flat-shaded polygons. */
+  structure: PosterPolygon[];
+}
+
+const POSTER_KEY = new Vector3(8, 40, 18).normalize();
+const POSTER_MEMBERS: Member[] = buildMembers();
+const BOX_CORNERS: Array<[number, number, number]> = [
+  [-0.5, -0.5, -0.5],
+  [0.5, -0.5, -0.5],
+  [0.5, 0.5, -0.5],
+  [-0.5, 0.5, -0.5],
+  [-0.5, -0.5, 0.5],
+  [0.5, -0.5, 0.5],
+  [0.5, 0.5, 0.5],
+  [-0.5, 0.5, 0.5],
+];
+/** Each face as four corner indices, counterclockwise about its outward normal, with that normal. */
+const BOX_FACES: Array<{ corners: [number, number, number, number]; normal: [number, number, number] }> = [
+  { corners: [4, 5, 6, 7], normal: [0, 0, 1] },
+  { corners: [1, 0, 3, 2], normal: [0, 0, -1] },
+  { corners: [5, 1, 2, 6], normal: [1, 0, 0] },
+  { corners: [0, 4, 7, 3], normal: [-1, 0, 0] },
+  { corners: [7, 6, 2, 3], normal: [0, 1, 0] },
+  { corners: [0, 1, 5, 4], normal: [0, -1, 0] },
+];
+
+/**
+ * The rest frame for the static poster: the laptop group and hinge in
+ * camera space, the field of view, and the shaft members the camera sees,
+ * flat-shaded by the scene's key direction and dimmed by the same fog, so
+ * the poster is the scene's own first frame drawn without WebGL.
+ */
+export function posterFrame(viewport: Viewport, input: IntroInput = {}): PosterFrame {
+  const frame = evaluateIntro(0, viewport, { ...input, reveal: 1 }, freshFrame());
+  const view = new Matrix4().compose(frame.camera.position, frame.camera.quaternion, new Vector3(1, 1, 1)).invert();
+  const laptop = new Matrix4().compose(frame.laptop.position, new Quaternion().setFromEuler(frame.laptop.rotation), new Vector3(1, 1, 1));
+  const hinge = new Matrix4().compose(new Vector3(0, frame.laptop.hinge.y, frame.laptop.hinge.z), new Quaternion().setFromEuler(new Euler(-(frame.laptop.openAngle - 90) * DEG, 0, 0)), new Vector3(1, 1, 1));
+  const group = new Matrix4().multiplyMatrices(view, laptop);
+  const lid = new Matrix4().multiplyMatrices(group, hinge);
+  const aspect = viewport.width / Math.max(1, viewport.height);
+  const proj = projection(frame.camera.fov, aspect, new Matrix4());
+
+  const structure: PosterPolygon[] = [];
+  const world = new Matrix4();
+  const q = new Quaternion();
+  const roll = new Quaternion();
+  const corner = new Vector3();
+  const normal = new Vector3();
+  const cameraSpace: Vector3[] = BOX_CORNERS.map(() => new Vector3());
+  for (const member of POSTER_MEMBERS) {
+    q.setFromAxisAngle(new Vector3(0, 1, 0), member.rotationY ?? 0);
+    if (member.roll) q.multiply(roll.setFromAxisAngle(new Vector3(0, 0, 1), member.roll));
+    world.compose(new Vector3(...member.position), q, new Vector3(...member.size));
+    // Camera space for every corner; a member with any corner at or behind the near plane is left out.
+    let behind = false;
+    let nearest = Infinity;
+    BOX_CORNERS.forEach((c, i) => {
+      cameraSpace[i].set(c[0], c[1], c[2]).applyMatrix4(world).applyMatrix4(view);
+      if (cameraSpace[i].z > -NEAR * 4) behind = true;
+      nearest = Math.min(nearest, -cameraSpace[i].z);
+    });
+    if (behind || nearest > 90) continue;
+    for (const face of BOX_FACES) {
+      normal.set(face.normal[0], face.normal[1], face.normal[2]).transformDirection(world);
+      // Back-face: the face's centre to the camera against its normal.
+      corner.set(0, 0, 0);
+      for (const i of face.corners) corner.add(cameraSpace[i]);
+      corner.multiplyScalar(0.25);
+      const toCamera = corner.clone().applyMatrix4(new Matrix4().copy(view).invert()).sub(frame.camera.position).normalize();
+      if (normal.dot(toCamera) >= 0) continue;
+      const depth = -corner.z;
+      const lit = Math.max(0, normal.dot(POSTER_KEY));
+      const fog = Math.exp(-0.016 * depth);
+      const finish = member.finish ? 0.5 : 0.09;
+      const shade = Math.min(1, (finish + lit * (member.finish ? 0.42 : 0.22)) * fog);
+      const points = face.corners.map((i) => {
+        const s = cameraSpace[i].clone().applyMatrix4(proj);
+        return [0.5 + s.x / 2, 0.5 - s.y / 2] as [number, number];
+      });
+      structure.push({ points, shade, depth });
+    }
+  }
+  structure.sort((a, b) => b.depth - a.depth);
+  return { group: Float64Array.from(group.elements), lid: Float64Array.from(lid.elements), fov: frame.camera.fov, structure };
 }

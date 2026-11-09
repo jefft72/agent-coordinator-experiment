@@ -1,14 +1,13 @@
 import { useMemo } from 'react';
+import { posterFrame, type PosterFrame, type PosterPolygon } from '../intro/intro-path';
 import { withBase } from '../lib/base';
-import { BODY, LID_ARTWORK, layoutFor, lidBackPoint, lidMatrix, project, projectedFaces, transformPoint, type Face, type Mat4, type ScreenPoint, type Vec3, type Viewport } from './laptop';
-import { PALETTE } from './terminalSpec';
+import { DESKTOP, LID_ARTWORK, lidBackPoint, project, projectedFaces, transformPoint, type Face, type Mat4, type ScreenPoint, type Vec3, type Viewport } from './laptop';
 import './scene-fallback.css';
 /** Cells across and up the lid: each is drawn with its own affine transform, which approximates the perspective closely at this size. */
 const ARTWORK_GRID = { across: 4, up: 3 } as const;
 
 export interface LaptopSvgProps {
   viewport: Viewport;
-  compact: boolean;
   /** The reader's orientation, in degrees from the rest pose, exactly as the WebGL scene reads it. */
   yaw: number;
   pitch: number;
@@ -20,6 +19,10 @@ const REST = { reveal: 1, fold: 0 };
 
 function pathOf(face: Face, viewport: Viewport): string {
   return `${face.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${(p.x * viewport.width).toFixed(1)} ${(p.y * viewport.height).toFixed(1)}`).join(' ')} Z`;
+}
+
+function polygonPath(polygon: PosterPolygon, viewport: Viewport): string {
+  return `${polygon.points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${(x * viewport.width).toFixed(1)} ${(y * viewport.height).toFixed(1)}`).join(' ')} Z`;
 }
 
 /** The flat tones of the poster: pale aluminium on the faces that catch the light, graphite where they turn away. */
@@ -36,8 +39,14 @@ function fillFor(face: Face, id: string): string {
     case 'trackpad':
       return '#c3c6cb';
     case 'screen':
-      return PALETTE.bg;
+      return '#18243d';
   }
+}
+
+/** A structural face's tone: graphite lifting to worn silver where the key light lands, dimmed into the fog. */
+function shadeFill(shade: number): string {
+  const v = Math.round(14 + shade * 180);
+  return `rgb(${v}, ${v + 2}, ${v + 6})`;
 }
 
 interface ArtworkCell {
@@ -86,73 +95,19 @@ function artworkCells(lid: Mat4, fov: number, aspect: number, viewport: Viewport
   return cells;
 }
 
-interface Pane {
-  d: string;
-  fill: string;
-}
-
-/** The terminal's pane layout projected onto the screen: title bar, editor, the two right panes, the tmux line, and a few code bars. */
-function screenPanes(viewport: Viewport, compact: boolean, yaw: number, pitch: number): Pane[] {
-  const layout = layoutFor(compact);
-  const matrix = lidMatrix(layout, viewport, { ...REST, yaw, pitch });
-  const aspect = viewport.width / viewport.height;
-  const S = BODY.screen;
-  const top = BODY.lid.height - S.top;
-  const z = BODY.lid.thickness / 2 + 0.002;
-  // Screen fractions (u across, v down) to a projected path.
-  const rect = (u0: number, v0: number, u1: number, v1: number): string => {
-    const corners: Array<[number, number]> = [
-      [u0, v0],
-      [u1, v0],
-      [u1, v1],
-      [u0, v1],
-    ];
-    const q: Vec3 = [0, 0, 0];
-    return `${corners
-      .map(([u, v], i) => {
-        const p: Vec3 = [-S.width / 2 + u * S.width, top - v * S.height, z];
-        const s = project(transformPoint(matrix, p, q), layout.fov, aspect);
-        return `${i === 0 ? 'M' : 'L'}${(s.x * viewport.width).toFixed(1)} ${(s.y * viewport.height).toFixed(1)}`;
-      })
-      .join(' ')} Z`;
-  };
-  const panes: Pane[] = [
-    { d: rect(0.02, 0.06, 0.98, 0.97), fill: '#1d2a46' },
-    { d: rect(0.02, 0.06, 0.98, 0.1), fill: PALETTE.bgDark },
-    { d: rect(0.5, 0.1, 0.98, 0.54), fill: '#1a2742' },
-    { d: rect(0.5, 0.54, 0.98, 0.935), fill: '#19253f' },
-    { d: rect(0.02, 0.935, 0.98, 0.97), fill: PALETTE.cell },
-    { d: rect(0.02, 0.935, 0.07, 0.97), fill: PALETTE.blue },
-    { d: rect(0.499, 0.1, 0.502, 0.935), fill: PALETTE.blue },
-    { d: rect(0.52, 0.15, 0.58, 0.2), fill: PALETTE.blue },
-    { d: rect(0.56, 0.26, 0.74, 0.28), fill: PALETTE.cyan },
-  ];
-  const widths = [0.3, 0.32, 0, 0.2, 0.14, 0.12, 0.16, 0.22, 0.2, 0.12, 0.08, 0.04];
-  widths.forEach((w, i) => {
-    if (w === 0) return;
-    const v = 0.14 + i * 0.036;
-    panes.push({ d: rect(0.08, v, 0.08 + w, v + 0.014), fill: i % 3 === 0 ? PALETTE.magenta : i % 3 === 1 ? PALETTE.blue : PALETTE.muted });
-  });
-  return panes;
-}
-
 /**
- * The static poster: the laptop at rest in the reader's orientation, drawn
- * from the same faces and projected through the same camera as the WebGL
- * scene at the real viewport size, painted far to near. The screen carries
- * the terminal's pane layout in its palette; the lid's back carries the same
- * photographed sticker artwork as the WebGL scene.
+ * The static poster: the introduction's first frame drawn without WebGL.
+ * The shaft's members and the closed laptop in the reader's orientation are
+ * projected through the introduction's own rest camera at the real viewport
+ * size and painted far to near, so the poster and the scene's first frame
+ * share one composition. The lid's back carries the same photographed
+ * sticker artwork as the WebGL scene.
  */
-export function LaptopSvg({ viewport, compact, yaw, pitch, className, testId }: LaptopSvgProps) {
-  const layout = layoutFor(compact);
-  const faces = useMemo(() => projectedFaces(layout, viewport, { ...REST, yaw, pitch }), [layout, viewport, yaw, pitch]);
-  const screen = faces.find((f) => f.part === 'screen');
+export function LaptopSvg({ viewport, yaw, pitch, className, testId }: LaptopSvgProps) {
+  const frame: PosterFrame = useMemo(() => posterFrame(viewport, { yaw, pitch }), [viewport, yaw, pitch]);
+  const faces = useMemo(() => projectedFaces(DESKTOP, viewport, { ...REST, yaw, pitch }, frame), [viewport, yaw, pitch, frame]);
   const lidBack = faces.find((f) => f.part === 'lid' && f.name === 'bottom');
-  const panes = useMemo(() => (screen?.facing ? screenPanes(viewport, compact, yaw, pitch) : []), [screen?.facing, viewport, compact, yaw, pitch]);
-  const artwork = useMemo(
-    () => (lidBack?.facing ? artworkCells(lidMatrix(layout, viewport, { ...REST, yaw, pitch }), layout.fov, viewport.width / viewport.height, viewport) : []),
-    [lidBack?.facing, layout, viewport, yaw, pitch],
-  );
+  const artwork = useMemo(() => (lidBack?.facing ? artworkCells(frame.lid, frame.fov, viewport.width / viewport.height, viewport) : []), [lidBack?.facing, frame, viewport]);
   const id = `${testId}-g`;
   return (
     <svg
@@ -192,13 +147,18 @@ export function LaptopSvg({ viewport, compact, yaw, pitch, className, testId }: 
           </clipPath>
         ))}
       </defs>
+      <rect width={viewport.width} height={viewport.height} fill="#0a0b0d" />
+      <g data-structure="shaft">
+        {frame.structure.map((polygon, i) => (
+          <path key={i} d={polygonPath(polygon, viewport)} fill={shadeFill(polygon.shade)} />
+        ))}
+      </g>
       {faces.map((f) => {
         if (!f.facing) return null;
         const key = `${f.part}-${f.name}`;
         return (
           <g key={key} data-part={f.part} data-face={f.name}>
             <path d={pathOf(f, viewport)} fill={fillFor(f, id)} strokeLinejoin="round" />
-            {f.part === 'screen' ? panes.map((pane, i) => <path key={i} d={pane.d} fill={pane.fill} />) : null}
             {f === lidBack && artwork.length > 0 ? (
               <g clipPath={`url(#${id}-lidback)`} data-artwork="lid">
                 {artwork.map((cell, i) => (

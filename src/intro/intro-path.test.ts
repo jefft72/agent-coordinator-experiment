@@ -11,6 +11,7 @@ import {
   PHONE_PROFILE,
   evaluateIntro,
   paneFill,
+  posterFrame,
   hingeOffsets,
   paneCorners,
   restBounds,
@@ -218,5 +219,28 @@ describe('the pane opening', () => {
     expect(pane.width).toBeCloseTo(DESKTOP_PROFILE.paneArrival, 2);
     const phone = evaluateIntro(PANE_START, PHONE).pane!;
     expect(phone.width).toBeCloseTo(PHONE_PROFILE.paneArrival, 2);
+  });
+});
+
+describe('the poster', () => {
+  it('draws the rest frame without WebGL: the closed machine where the scene camera sees it, and shaft members far to near', () => {
+    for (const viewport of [DESKTOP, PHONE]) {
+      const poster = posterFrame(viewport);
+      expect(poster.fov).toBe(evaluateIntro(0, viewport).camera.fov);
+      // The laptop group in camera space sits in front of the camera at the solved rest distance.
+      const z = poster.group[14];
+      expect(-z).toBeGreaterThan(3);
+      expect(-z).toBeLessThan(14);
+      expect(poster.structure.length).toBeGreaterThan(40);
+      for (let i = 1; i < poster.structure.length; i++) expect(poster.structure[i].depth).toBeLessThanOrEqual(poster.structure[i - 1].depth + 1e-9);
+      for (const polygon of poster.structure) {
+        expect(polygon.points).toHaveLength(4);
+        expect(polygon.shade).toBeGreaterThanOrEqual(0);
+        expect(polygon.shade).toBeLessThanOrEqual(1);
+      }
+      // Some members are near enough to read as foreground, some far enough to fade.
+      expect(poster.structure[0].depth).toBeGreaterThan(30);
+      expect(poster.structure[poster.structure.length - 1].depth).toBeLessThan(12);
+    }
   });
 });

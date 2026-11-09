@@ -624,11 +624,22 @@ export function lidBackPoint(u: number, v: number, out: Vec3 = [0, 0, 0]): Vec3 
  * the base slab, the keyboard well, the keys, the trackpad, the lid slab,
  * and the screen. Sorted far to near so the poster can paint them in order.
  */
-export function projectedFaces(layout: Layout, viewport: Viewport, params: PoseParams): Face[] {
-  const fov = layout.fov;
+/**
+ * A camera-space framing supplied from outside: the laptop group's matrix,
+ * the hinge frame's matrix, and the field of view. The introduction's poster
+ * uses this to draw the closed machine exactly where its scene camera sees it.
+ */
+export interface CameraFrame {
+  group: Mat4;
+  lid: Mat4;
+  fov: number;
+}
+
+export function projectedFaces(layout: Layout, viewport: Viewport, params: PoseParams, frame?: CameraFrame): Face[] {
+  const fov = frame?.fov ?? layout.fov;
   const aspect = viewport.width / viewport.height;
-  const group = laptopMatrix(layout, viewport, params);
-  const lid = lidMatrix(layout, viewport, params);
+  const group = frame?.group ?? laptopMatrix(layout, viewport, params);
+  const lid = frame?.lid ?? lidMatrix(layout, viewport, params);
   const faces: Face[] = [];
 
   // Base: plan in xz, thickness along y, top at y = 0; the plan's v runs toward the back so the top face winds outward.

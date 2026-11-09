@@ -7,7 +7,9 @@
  * dust geometry.
  */
 import { BufferAttribute, BufferGeometry } from 'three';
-import { FALL_DEPTH } from './intro-path';
+
+/** How far the laptop falls before it settles, in world units; the shaft is built around this depth. */
+export const FALL_DEPTH = 70;
 
 /** The page's own field, which the fog and the far structure dissolve into. */
 export const FIELD = '#0a0b0d';

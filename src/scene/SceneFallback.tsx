@@ -56,13 +56,14 @@ function useLaptopPose(live: boolean): LaptopPose {
 }
 
 /**
- * Static composition with the same silhouette and framing as the WebGL scene,
- * projected through the same camera at the real viewport size. Used when WebGL
- * is unavailable, fails, or while the scene is still loading, and while it
- * is showing it turns with the same yaw and pitch the reader gives the object.
+ * Static composition with the same silhouette and framing as the WebGL
+ * scene's rest frame, the closed laptop in its shaft, projected through the
+ * introduction's camera at the real viewport size. Used when WebGL is
+ * unavailable, fails, or while the scene is still loading, and while it is
+ * showing it turns with the same yaw and pitch the reader gives the object.
  */
-export function SceneFallback({ compact, live }: { compact: boolean; live: boolean }) {
+export function SceneFallback({ live }: { live: boolean }) {
   const viewport = useViewport();
   const { yaw, pitch } = useLaptopPose(live);
-  return <LaptopSvg viewport={viewport} compact={compact} yaw={yaw} pitch={pitch} className="scene-fallback" testId="scene-fallback" />;
+  return <LaptopSvg viewport={viewport} yaw={yaw} pitch={pitch} className="scene-fallback" testId="scene-fallback" />;
 }

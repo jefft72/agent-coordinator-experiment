@@ -1,6 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { SceneStatus } from '../loader/useLoadSequence';
-import { useMediaQuery } from '../lib/useMediaQuery';
 import { webglAvailable } from '../lib/webgl';
 import { SceneErrorBoundary } from '../scene/SceneErrorBoundary';
 import { SceneFallback } from '../scene/SceneFallback';
@@ -32,7 +31,6 @@ function sceneParam(name: 'scene'): string | null {
  * lazy scene chunk, which the boundary turns into the same failure path.
  */
 export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProps) {
-  const compact = useMediaQuery('(max-width: 767px)');
   const [wantsWebGL, setWantsWebGL] = useState(false);
   const [active, setActive] = useState(true);
 
@@ -71,6 +69,16 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
   const renderState = status === 'ready' ? 'ready' : status === 'failed' ? 'failed' : 'fallback';
   const showCanvas = wantsWebGL && status !== 'failed';
 
+  // The document mirrors the render state so the introduction can size itself: the live scene gets its
+  // scroll runway, the poster is one viewport with an Enter control. The scroll controller re-reads on change.
+  useEffect(() => {
+    document.documentElement.dataset.sceneState = renderState;
+    window.dispatchEvent(new CustomEvent('jt:scene-state', { detail: renderState }));
+    return () => {
+      delete document.documentElement.dataset.sceneState;
+    };
+  }, [renderState]);
+
   return (
     <div
       className="scene"
@@ -80,7 +88,7 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
       aria-hidden="true"
     >
       <div className="scene__fallback">
-        <SceneFallback compact={compact} live={renderState !== 'ready'} />
+        <SceneFallback live={renderState !== 'ready'} />
       </div>
       {showCanvas ? (
         <div className="scene__webgl" data-testid="scene-webgl">

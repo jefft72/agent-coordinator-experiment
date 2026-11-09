@@ -1,4 +1,4 @@
-import { useCallback, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
 import { identity } from '../content/site';
 import { useReducedMotion } from '../lib/useReducedMotion';
 import { LaptopControl } from '../opening/LaptopControl';
@@ -14,13 +14,30 @@ import './intro.css';
  * which the first section of the page appears and grows until it is the
  * page. The name and the three factual lines read over the quiet upper and
  * lower regions at rest and leave as the fall begins. Skip intro lands on
- * the same endpoint at once. Under reduced motion the section is one
- * viewport, the scene holds its rest frame, and the control reads Enter.
+ * the same endpoint at once. Under reduced motion, or while the scene is the
+ * static poster (loading, unavailable, or failed), the section is one
+ * viewport, the rest frame holds, and the control reads Enter the site.
  */
 const HEIGHT = { '--intro-heights': INTRO_HEIGHTS } as CSSProperties;
 
+/** Mirrors html[data-scene-state], which the scene host writes: only a live scene plays the fall. */
+function useSceneLive(): boolean {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    const read = () => setLive(root.dataset.sceneState === 'ready');
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-scene-state'] });
+    return () => observer.disconnect();
+  }, []);
+  return live;
+}
+
 export function Intro() {
   const reduced = useReducedMotion();
+  const live = useSceneLive();
+  const enter = reduced || !live;
 
   const skip = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -46,9 +63,9 @@ export function Intro() {
         </h1>
         <LaptopControl />
         <a className="opening__skip label" href="#hackathons" onClick={skip} data-testid="skip-opening">
-          {reduced ? 'Enter the site' : 'Skip intro'}
+          {enter ? 'Enter the site' : 'Skip intro'}
         </a>
-        {reduced ? null : (
+        {enter ? null : (
           <p className="opening__scroll label" aria-hidden="true">
             Scroll
           </p>

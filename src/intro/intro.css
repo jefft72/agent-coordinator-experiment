@@ -16,16 +16,19 @@
   height: max(560px, 100vh);
   height: max(560px, 100lvh);
 }
+/* Only a live scene gets the scroll runway and the pin; the poster (loading,
+   unavailable, or failed) is one viewport that scrolls away, with the control
+   reading Enter. */
 @media (prefers-reduced-motion: no-preference) {
-  .opening {
+  html[data-scene-state='ready'] .opening {
     height: calc(var(--intro-heights, 2.4) * max(560px, 100vh));
     height: calc(var(--intro-heights, 2.4) * max(560px, 100lvh));
   }
-  .opening__stage {
+  html[data-scene-state='ready'] .opening__stage {
     position: sticky;
     top: 0;
   }
-  html[data-handoff='done'] .opening {
+  html[data-scene-state='ready'][data-handoff='done'] .opening {
     visibility: hidden;
   }
 }
@@ -64,18 +67,15 @@
 /* The name and the lines leave over the first part of the orbit (0 to 0.16 of
    the introduction), sliding a little in the direction the camera moves. */
 @media (prefers-reduced-motion: no-preference) {
-  .opening__identity,
-  .opening__name,
-  .opening__hint,
-  .opening__scroll {
+  html[data-intro-live='true'] .opening__identity,
+  html[data-intro-live='true'] .opening__name,
+  html[data-intro-live='true'] .opening__hint,
+  html[data-intro-live='true'] .opening__scroll {
     opacity: calc(1 - var(--handoff, 0) / 0.16);
     transform: translateY(calc(var(--handoff, 0) * -140px));
   }
-  .opening__hint {
-    transform: translateY(calc(var(--handoff, 0) * -140px)) translateX(0);
-  }
-  html[data-intro-stage='fall'] .laptop-control,
-  html[data-intro-stage='pane'] .laptop-control {
+  html[data-intro-live='true'][data-intro-stage='fall'] .laptop-control,
+  html[data-intro-live='true'][data-intro-stage='pane'] .laptop-control {
     pointer-events: none;
   }
 }
@@ -96,8 +96,9 @@
   color: var(--paper);
   border-color: var(--rule-strong);
 }
-html[data-intro-stage='done'] .opening__skip,
 html[data-handoff='done'] .opening__skip,
+html[data-handoff='moving'] .opening__scroll,
+html[data-handoff='done'] .opening__scroll,
 html[data-route='world'] .opening__skip {
   display: none;
 }
