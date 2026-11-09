@@ -1,0 +1,49 @@
+/* The plain factual destination on the near-black field. */
+.plain {
+  --w-field: var(--field);
+  --w-paper: var(--paper);
+  --w-paper-dim: var(--paper-dim);
+  --w-rule: var(--rule);
+  --w-rule-strong: var(--rule-strong);
+  display: grid;
+  row-gap: 48px;
+  padding: calc(var(--header-clearance) + 72px) var(--gutter) 120px;
+}
+.plain__head {
+  display: grid;
+  row-gap: 16px;
+}
+.plain__name {
+  font: 900 var(--title-size) / 0.86 var(--display);
+  overflow-wrap: anywhere;
+}
+.plain__role,
+.plain__dates {
+  color: var(--w-paper-dim);
+}
+.plain__visual {
+  max-width: 960px;
+}
+.plain__story {
+  display: grid;
+  row-gap: 40px;
+  max-width: 960px;
+}
+.plain__figures,
+.plain__links {
+  display: grid;
+  row-gap: 8px;
+}
+.plain__parts {
+  display: grid;
+  row-gap: 28px;
+}
+.plain__part {
+  display: grid;
+  row-gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--w-rule);
+}
+.plain__part-label {
+  font: 600 var(--lead-size) / 1.2 var(--text);
+}

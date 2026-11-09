@@ -1,0 +1,234 @@
+/* OpenCraft world. Colours: the demo scene itself, an off-white title band,
+   a deep forest award band, and the dark olive story field the task trace
+   sits on. The band type is the condensed display face at the width of the
+   page; everything else is the text face. */
+
+.oc {
+  --w-field: #1b2610;
+  --w-paper: #f3f2ea;
+  --w-paper-dim: rgba(243, 242, 234, 0.66);
+  --w-rule: rgba(243, 242, 234, 0.16);
+  --w-rule-strong: rgba(243, 242, 234, 0.42);
+  --oc-band: #f1efe6;
+  --oc-ink: #0d1407;
+  --oc-ink-dim: rgba(13, 20, 7, 0.62);
+  --oc-award: #122008;
+  --w-chip-field: var(--oc-band);
+  --w-chip-paper: var(--oc-ink);
+  --w-chip-hover: #ffffff;
+  --w-image-field: #2a3b1c;
+  /* The trace reads its colours from the page tokens; the olive field stands in for the near-black one. */
+  --field: #1b2610;
+  --paper: var(--w-paper);
+  --paper-soft: rgba(243, 242, 234, 0.84);
+  --paper-dim: var(--w-paper-dim);
+  --paper-faint: rgba(243, 242, 234, 0.4);
+  --rule: var(--w-rule);
+  --rule-strong: var(--w-rule-strong);
+}
+
+/* Hero: the picture fills the viewport width and most of its height; the
+   name band and the top of the award band share the first fold with it. */
+.oc__hero {
+  position: relative;
+  display: grid;
+}
+.oc__media {
+  position: relative;
+  height: clamp(360px, calc(100svh - 340px), 900px);
+}
+.oc__image {
+  height: 100%;
+}
+.oc__image img {
+  height: 100%;
+}
+.oc__band {
+  padding: 22px var(--gutter) 10px;
+  background: var(--oc-band);
+  color: var(--oc-ink);
+}
+.oc__kicker {
+  color: var(--oc-ink-dim);
+}
+.oc__name {
+  margin-top: 6px;
+  font: 900 clamp(88px, 23.4vw, 352px) / 0.8 var(--display);
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+}
+.oc__name:focus-visible {
+  box-shadow: none;
+  outline: 3px solid var(--oc-ink);
+  outline-offset: 6px;
+}
+.oc__award {
+  padding: 26px var(--gutter) 30px;
+  background: var(--oc-award);
+  color: var(--w-paper);
+}
+.oc__award-inner {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'event titles proof';
+  column-gap: 40px;
+  align-items: baseline;
+}
+.oc__award-inner .world-award__event {
+  grid-area: event;
+  color: var(--w-paper);
+}
+.oc__award-inner .world-award__titles {
+  grid-area: titles;
+}
+.oc__award-inner .world-award__name {
+  font: 600 clamp(22px, 2.4vw, 34px) / 1.15 var(--text);
+  letter-spacing: -0.01em;
+}
+.oc__award-inner .world-award__proof {
+  grid-area: proof;
+  justify-self: end;
+  white-space: nowrap;
+}
+
+/* Story: one large sentence, the flat facts beside it, the numbered parts. */
+.oc__story {
+  padding: clamp(64px, 9vw, 128px) var(--gutter) clamp(40px, 6vw, 88px);
+}
+.oc__story-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-areas:
+    'summary facts'
+    'parts parts';
+  gap: clamp(56px, 7vw, 104px) clamp(48px, 6vw, 96px);
+  max-width: var(--max-width);
+  margin: 0 auto;
+}
+.oc__summary {
+  grid-area: summary;
+  max-width: 18em;
+}
+.oc__facts {
+  grid-area: facts;
+  display: grid;
+  align-content: start;
+  row-gap: 18px;
+  padding-top: 8px;
+}
+.oc__fact {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  column-gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--w-rule);
+  font: 400 var(--body-size) / 1.45 var(--text);
+}
+.oc__parts {
+  grid-area: parts;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(32px, 4vw, 64px);
+  row-gap: 40px;
+}
+.oc__part {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  row-gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--w-rule-strong);
+}
+.oc__part-index {
+  font: 500 var(--small-size) / 1 var(--text);
+  letter-spacing: 0.04em;
+  color: var(--w-paper-dim);
+}
+.oc__part-label {
+  font: 900 clamp(34px, 3.6vw, 56px) / 0.92 var(--display);
+  letter-spacing: 0.004em;
+  text-transform: uppercase;
+}
+.oc__part-body {
+  color: var(--paper-soft);
+}
+
+/* The coordination map: a spacious full-width act on the same field. */
+.oc__trace {
+  padding: clamp(24px, 4vw, 56px) var(--gutter) clamp(72px, 9vw, 128px);
+}
+.oc__trace-inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding-top: clamp(40px, 5vw, 72px);
+  border-top: 1px solid var(--w-rule-strong);
+}
+
+/* The outward links are the largest type after the name. */
+.oc__proof {
+  padding: clamp(48px, 7vw, 104px) var(--gutter) clamp(72px, 10vw, 140px);
+  background: var(--oc-band);
+  color: var(--oc-ink);
+}
+.oc__proof-kicker {
+  color: var(--oc-ink-dim);
+}
+.oc__proof-list {
+  display: grid;
+  row-gap: 6px;
+  margin-top: 18px;
+}
+.oc__proof-link {
+  display: inline-block;
+  font: 900 clamp(40px, 6.4vw, 104px) / 0.92 var(--display);
+  letter-spacing: 0.002em;
+  text-transform: uppercase;
+  text-decoration-thickness: 0.04em;
+  text-underline-offset: 0.1em;
+  text-decoration-color: rgba(13, 20, 7, 0.28);
+  overflow-wrap: anywhere;
+}
+.oc__proof-link:hover {
+  text-decoration-color: currentColor;
+}
+.oc__proof-link:focus-visible {
+  box-shadow: 0 0 0 2px var(--oc-band), 0 0 0 4px var(--oc-ink);
+}
+
+@media (max-width: 1023px) {
+  .oc__story-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'summary'
+      'facts'
+      'parts';
+  }
+  .oc__parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oc__award-inner {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'event'
+      'titles'
+      'proof';
+    row-gap: 12px;
+  }
+  .oc__award-inner .world-award__proof {
+    justify-self: start;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 767px) {
+  .oc__media {
+    height: clamp(280px, 64svh, 620px);
+  }
+  .oc__band {
+    padding-top: 18px;
+  }
+  .oc__name {
+    font-size: clamp(72px, 24vw, 120px);
+  }
+  .oc__fact {
+    grid-template-columns: 5em minmax(0, 1fr);
+  }
+}
