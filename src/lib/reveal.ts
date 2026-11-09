@@ -31,11 +31,14 @@ export const TAKEOVER_SPAN = 0.7;
  * can hold: the threshold keeps its oversized title until the chapter has
  * substantial screen presence and resolves well before a chapter link lands
  * the top edge on the header; the media poster stays broad until most of the
- * actual picture is visible and retreats into its column before it is read.
+ * actual picture is visible and retreats into its column before it is read,
+ * settled by a quarter of the viewport so a project link, which lands the
+ * figure at the header clearance plus the spread padding, arrives settled on
+ * a 600px-tall window too.
  */
 export const PHASES = {
   threshold: { from: 0.68, to: 0.18 },
-  media: { from: 0.6, to: 0.22 },
+  media: { from: 0.6, to: 0.25 },
 } as const;
 export type PhaseName = keyof typeof PHASES;
 

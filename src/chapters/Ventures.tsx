@@ -27,6 +27,7 @@ export function Ventures() {
       data-zone="ventures"
       data-chapter="ventures"
       data-takeover=""
+      data-phase="threshold"
       aria-labelledby="ventures-heading"
     >
       <div className="chapter__inner">

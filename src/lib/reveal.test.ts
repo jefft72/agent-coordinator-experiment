@@ -99,8 +99,11 @@ describe('phase progress', () => {
     expect(phaseProgress(900 * 0.6, 900, PHASES.media)).toBe(0);
     expect(phaseProgress(900 * 0.45, 900, PHASES.media)).toBeGreaterThan(0.3);
     expect(phaseProgress(900 * 0.45, 900, PHASES.media)).toBeLessThan(0.5);
-    expect(phaseProgress(900 * 0.22, 900, PHASES.media)).toBe(1);
+    expect(phaseProgress(900 * 0.25, 900, PHASES.media)).toBe(1);
     expect(phaseProgress(900 * READING_LINE - 400, 900, PHASES.media)).toBe(1);
+    // A project link lands the figure at the header clearance plus the spread padding on a short window.
+    expect(phaseProgress(86 + 48, 600, PHASES.media)).toBe(1);
+    expect(phaseProgress(70 + 40, 700, PHASES.media)).toBe(1);
   });
 
   it('is symmetric in either scroll direction', () => {

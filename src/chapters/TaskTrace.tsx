@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { FlowStep, Project } from '../content/types';
-import { useMediaQuery } from '../lib/useMediaQuery';
+import { useElementWidth } from '../lib/useElementWidth';
 import {
   explanationFor,
   highlightedStages,
@@ -34,6 +34,15 @@ interface StagePosition {
   y: number;
 }
 const CANVAS = { width: 100, height: 66 };
+/**
+ * The narrowest trace that can carry the map with its side explanation. The
+ * map takes 11/20 of the width after the 56px gap and every stage box 28% of
+ * that; below this width "Integration harness" and its note no longer fit
+ * inside a box, so the trace uses the vertical path however wide the
+ * viewport is. Measured on the component, not the viewport, so a narrower
+ * column elsewhere gets the path rather than clipped labels.
+ */
+export const MAPPED_MIN_WIDTH = 1180;
 const LAYOUTS: Partial<Record<Project['id'], Record<string, StagePosition>>> = {
   opencraft: {
     agents: { x: 18, y: 33 },
@@ -82,12 +91,15 @@ function routeFor(edge: TraceEdge, positions: Record<string, StagePosition>): st
  * the selected stage and shows the exact sentences of the contribution that
  * names it, with the stages feeding into and out of it written out. The
  * state is deterministic: the first contribution and its first stage on
- * load. On compact layouts the stages become a vertical path with the
- * explanation directly beneath the selected one.
+ * load. Whenever the trace has less than MAPPED_MIN_WIDTH of its own width
+ * the stages become a vertical path with the explanation directly beneath
+ * the selected one; the first paint, before the width is known, is that path.
  */
 export function TaskTrace({ project, className }: TaskTraceProps) {
   const base = useId();
-  const compact = useMediaQuery('(max-width: 1023px)');
+  const root = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(root);
+  const compact = width === null || width < MAPPED_MIN_WIDTH;
   const [selection, setSelection] = useState(() => initialSelection(project));
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const stageButtons = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -216,7 +228,14 @@ export function TaskTrace({ project, className }: TaskTraceProps) {
   const rootClass = ['trace', mapped ? 'trace--mapped' : 'trace--path', className].filter(Boolean).join(' ');
 
   return (
-    <div className={rootClass} data-testid={`trace-${project.id}`} data-stage={selection.stage} data-contribution={contribution.id}>
+    <div
+      ref={root}
+      className={rootClass}
+      data-testid={`trace-${project.id}`}
+      data-layout={mapped ? 'mapped' : 'path'}
+      data-stage={selection.stage}
+      data-contribution={contribution.id}
+    >
       <div className="trace__tabs" data-testid={`contributions-${project.id}`}>
         <div className="trace__tablist" role="tablist" aria-label="Jeffrey’s work on this project">
           {project.contributions.map((item, index) => {

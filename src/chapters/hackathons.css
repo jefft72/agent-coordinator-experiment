@@ -38,7 +38,8 @@
 
 /* Spreads. The first follows the index closely so the real media is inside
    the chapter's first viewport; the second keeps more air above it because
-   the surface changes there. */
+   the surface changes there. The chapter ends after the OpenCraft trace, and
+   the Experience threshold rises from there as an ordinary chapter. */
 
 .spread {
   position: relative;
@@ -50,8 +51,11 @@
 .spread + .spread {
   margin-top: 0;
 }
+/* OpenCraft keeps modest air above it: the surface change marks the break,
+   and a direct link must land its figure settled on a 600px-tall window too
+   (header clearance plus this padding under a quarter of the height). */
 .spread--media-left {
-  padding-top: 112px;
+  padding-top: 56px;
 }
 
 /* Arrival. The spread's media phase is measured on the stable media figure
@@ -146,9 +150,15 @@
   .spread[data-media-state='settled'] .media__plane::after {
     display: none;
   }
-  /* The caption belongs to the settled evidence panel, not the poster. */
+  /* The caption belongs to the settled evidence panel, not the poster: it
+     is held until the plane has reached its final placement, then shown. */
   .spread__media figcaption {
-    opacity: clamp(0, calc((var(--m) - 0.9) / 0.1), 1);
+    opacity: 0;
+    transition: opacity 240ms var(--ease-out);
+  }
+  .spread[data-media-state='settled'] .spread__media figcaption,
+  .spread:not([data-media-state]) .spread__media figcaption {
+    opacity: 1;
   }
 }
 
@@ -163,34 +173,6 @@
   }
   .spread__head .award {
     --award: clamp(0, calc((var(--r) - 0.2) / 0.5), 1);
-  }
-}
-
-/* The cover event. On desktop the OpenCraft media holds at the top of the
-   viewport while its right column reads past, then the Experience surface
-   rises over the held media (Experience starts 32vh above the end of this
-   chapter), and the media sinks back under it through --covered. The text
-   stays in normal flow throughout; phones and reduced motion keep the plain
-   document order. */
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .spread--media-left {
-    padding-bottom: 0;
-  }
-  /* A grid item sticks only within its own grid area, so the tail is a fifth
-     row the media area spans: the overlap plus a margin, so the paper edge
-     never reaches the proof links while the media is still held. */
-  .spread--media-left .spread__grid {
-    grid-template-rows: auto auto auto auto calc(32vh + 56px);
-    grid-template-areas:
-      'media head'
-      'media contrib'
-      'media flow'
-      'media proof'
-      'media .';
-  }
-  .spread--media-left .spread__media {
-    position: sticky;
-    top: calc(var(--header-clearance) + 16px);
   }
 }
 
@@ -209,38 +191,23 @@
     'contrib flow'
     'proof flow';
 }
-/* OpenCraft changes the composition: the media holds the whole left column
-   while the title, controls, schematic, and proof read down the right. */
+/* OpenCraft changes the composition in two acts: the introduction holds the
+   media on the left with the title, award, summary, figures, and proof links
+   reading down the right, and the task trace follows below it across the
+   whole spread. The introduction has no viewport-height floor, so the trace
+   starts right after the proof links. */
 .spread--media-left .spread__grid {
   grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
   grid-template-areas:
     'media head'
-    'media contrib'
-    'media flow'
     'media proof';
+  min-height: 0;
 }
-.spread--media-left .spread__flow .flow__steps {
-  grid-auto-flow: row;
-  grid-auto-columns: auto;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-.spread--media-left .spread__flow .flow__step {
-  display: grid;
-  grid-template-columns: 2.5em 1fr;
-  column-gap: 12px;
-  padding-top: 10px;
-}
-.spread--media-left .spread__flow .flow__step::before {
-  margin-bottom: 0;
-  padding-top: 3px;
-}
-.spread--media-left .spread__flow .flow__step-note {
-  grid-column: 2;
-}
-.spread--media-left .spread__flow,
 .spread--media-left .spread__proof {
   align-self: start;
+}
+.spread__trace {
+  margin-top: 72px;
 }
 .spread__head {
   grid-area: head;
@@ -316,8 +283,7 @@
 }
 
 @media (max-width: 1023px) {
-  .spread--media-right .spread__grid,
-  .spread--media-left .spread__grid {
+  .spread--media-right .spread__grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'head'
@@ -327,6 +293,17 @@
       'proof';
     min-height: 0;
     row-gap: 32px;
+  }
+  .spread--media-left .spread__grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'head'
+      'media'
+      'proof';
+    row-gap: 32px;
+  }
+  .spread__trace {
+    margin-top: 56px;
   }
   .spread__flow,
   .spread__proof {

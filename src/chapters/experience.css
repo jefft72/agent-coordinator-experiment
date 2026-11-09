@@ -13,13 +13,6 @@
   padding-top: 56px;
 }
 
-/* The light surface advances over the held OpenCraft media (see hackathons.css). */
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .experience {
-    margin-top: -32vh;
-  }
-}
-
 /* Article: rail (a third) beside the field (two thirds), like a narrow strip
    beside an expansive text field. */
 .experience__article {

@@ -6,6 +6,7 @@ import { ContentLink } from './ContentLink';
 import { ContributionTabs } from './Contributions';
 import { Flow } from './Flow';
 import { Media } from './Media';
+import { TaskTrace } from './TaskTrace';
 import './chapters.css';
 import './hackathons.css';
 
@@ -38,25 +39,45 @@ interface SpreadProps {
   zone?: string;
   surface?: string;
   eager?: boolean;
+  /**
+   * How the work is explored: the contribution tabs with the flow beneath the
+   * media, or the task trace as a full-width second act under the introduction.
+   */
+  interaction?: 'tabs' | 'trace';
 }
 
 /**
  * One authored spread: the real media arrives as a broad poster and turns
- * into its column, then the title and award enter from the text side, the
- * contribution controls reveal Jeffrey's work in a reserved area, and the
- * selected contribution highlights its steps in the labelled flow under the
- * media. The media figure is the measured element of the spread's media
- * phase and the article is its scope, so the head reads the same progress.
- * Everything is in document order, so the article reads completely without
- * the controls.
+ * into its column, then the title and award enter from the text side. With
+ * the tabs interaction the contribution controls reveal Jeffrey's work in a
+ * reserved area beside the media and the selected contribution highlights
+ * its steps in the labelled flow beneath it; with the trace interaction the
+ * introduction (media, title, award, summary, figures, and the proof links)
+ * is one block, and the task trace follows it as a full-width second act.
+ * The media figure is the measured element of the spread's media phase and
+ * the article is its scope, so the head reads the same progress. Everything
+ * is in document order, so the article reads completely without the
+ * controls.
  */
-function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
+function Spread({ project, media, zone, surface, eager = false, interaction = 'tabs' }: SpreadProps) {
   const [selected, setSelected] = useState<Contribution>(project.contributions[0]);
   const titleId = `project-title-${project.id}`;
   const proofHref = project.award?.proof.href;
   const links = project.links.filter((link) => link.href !== proofHref);
   const evidence = project.evidence[0];
-  const className = ['spread', `spread--media-${media}`, surface].filter(Boolean).join(' ');
+  const className = ['spread', `spread--media-${media}`, `spread--${interaction}`, surface].filter(Boolean).join(' ');
+  const proof = (
+    <div className="spread__proof arrive" data-reveal="">
+      <p className="label spread__role">{project.role}</p>
+      <ul className="links">
+        {links.map((link) => (
+          <li key={link.href}>
+            <ContentLink className="link--strong" link={link} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 
   return (
     <article
@@ -85,15 +106,15 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
           </ul>
         </header>
 
-        {evidence ? (
-          <Media className={media === 'left' ? 'spread__media recedes' : 'spread__media'} item={evidence} eager={eager} phase="media" />
+        {evidence ? <Media className="spread__media" item={evidence} eager={eager} phase="media" /> : null}
+
+        {interaction === 'tabs' ? (
+          <div className="spread__contrib arrive" data-reveal="">
+            <ContributionTabs project={project.id} contributions={project.contributions} onSelect={setSelected} />
+          </div>
         ) : null}
 
-        <div className="spread__contrib arrive" data-reveal="">
-          <ContributionTabs project={project.id} contributions={project.contributions} onSelect={setSelected} />
-        </div>
-
-        {project.flow ? (
+        {interaction === 'tabs' && project.flow ? (
           <Flow
             className="spread__flow arrive"
             reveal
@@ -104,17 +125,14 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
           />
         ) : null}
 
-        <div className="spread__proof arrive" data-reveal="">
-          <p className="label spread__role">{project.role}</p>
-          <ul className="links">
-            {links.map((link) => (
-              <li key={link.href}>
-                <ContentLink className="link--strong" link={link} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        {proof}
       </div>
+
+      {interaction === 'trace' ? (
+        <div className="chapter__inner spread__trace arrive" data-reveal="">
+          <TaskTrace project={project} />
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -122,7 +140,8 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
 /**
  * Chapter 01. The entry names both projects and both verified wins at once;
  * then AnimaLabs holds the plum surface with its media on the right, and
- * OpenCraft reverses the balance on the forest surface.
+ * OpenCraft reverses the balance on the forest surface and opens its
+ * coordination backend as a full-width task trace before Experience rises.
  *
  * The chapter is the first threshold: it rises over the pinned opening during
  * the handoff, and its threshold phase holds the oversized title until the
@@ -165,7 +184,7 @@ export function Hackathons() {
       </div>
 
       <Spread project={animalabs} media="right" eager />
-      <Spread project={opencraft} media="left" zone="opencraft" surface="surface--forest" />
+      <Spread project={opencraft} media="left" zone="opencraft" surface="surface--forest" interaction="trace" />
     </section>
   );
 }

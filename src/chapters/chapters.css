@@ -315,15 +315,13 @@
     transform: translateY(calc((1 - var(--takeover, 1)) * 8vh)) scale(calc(1.05 - var(--takeover, 1) * 0.05));
     opacity: var(--takeover, 1);
   }
-  /* The first content plane of a chapter follows its threshold where there
-     is one and the takeover otherwise: it travels up into place and is
-     unmasked by a soft edge sweeping down through it, so the type beneath
-     the title is printed onto the surface rather than faded in as a whole. */
+  /* The first content planes of a chapter follow its threshold where there
+     is one and the takeover otherwise: each travels up into place as one
+     intact block, never masked or faded, so a role heading or a summary is
+     whole wherever the reader meets it. */
   .plane {
     --p: var(--takeover, 1);
-    --edge: calc(var(--p) * 112%);
     transform: translateY(calc((1 - var(--p)) * var(--travel, 12vh)));
-    mask-image: linear-gradient(to bottom, #000 calc(var(--edge) - 12%), transparent var(--edge));
   }
 
   /* The threshold. At Hackathons, Experience, and Ventures the chapter title
@@ -340,10 +338,10 @@
      glyphs, the ink shrinks into the heading box and rises into its
      baseline, the plane settles flat, the rule under the label row is drawn
      from the left and the labels rise onto it (the factual text is never
-     clipped), and last the content beneath the title is unmasked by a soft
-     sweeping edge. Only the ink and the planes transform; the heading and
-     the entry keep their boxes, so anchors and measurements never depend on
-     the arriving geometry. */
+     clipped), and last the content beneath the title travels up into place
+     as intact blocks. Only the ink and the planes transform; the heading
+     and the entry keep their boxes, so anchors and measurements never
+     depend on the arriving geometry. */
   .chapter[data-phase='threshold'] {
     --t: var(--threshold, 1);
     --title-open: 1.6;
@@ -394,14 +392,10 @@
     transform-origin: left bottom;
     transform: translateY(calc((1 - var(--t)) * 6vh)) scale(calc(var(--title-open) - (var(--title-open) - 1) * var(--t)));
   }
+  /* The content beneath the title travels up into place after the title has
+     mostly resolved; its own arrivals do the rest, and nothing is masked. */
   .chapter[data-phase='threshold'] .chapter__below {
-    --edge: calc(var(--open) * 112%);
-    mask-image: linear-gradient(to bottom, #000 calc(var(--edge) - 12%), transparent var(--edge));
-  }
-  /* Focus reaches the content before the mask opens; it is never hidden behind it. */
-  .chapter[data-phase='threshold'] .chapter__below:focus-within,
-  .plane:focus-within {
-    mask-image: none;
+    transform: translateY(calc((1 - var(--open)) * 6vh));
   }
   /* Compositing is promoted only while the threshold is in motion. */
   .chapter[data-threshold-state='arriving'] .chapter__threshold,
@@ -418,7 +412,7 @@
   }
   .chapter[data-threshold-state='settled'] .chapter__below,
   .chapter[data-threshold-state='settled'] .plane {
-    mask-image: none;
+    transform: none;
   }
   /* Phones: the ten letters of HACKATHONS already fill the column at their
      final size, so the oversized state is modest and the aperture carries

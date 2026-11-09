@@ -2,7 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { chapters, education, experience, experienceProjects, hackathonProjects, identity, nav, projectById, projects, skills } from '../src/content/site';
 import type { Project } from '../src/content/types';
-import { READING_LINE, REVEAL_SPAN } from '../src/lib/reveal';
+import { PHASES, READING_LINE, REVEAL_SPAN } from '../src/lib/reveal';
 import {
   FORBIDDEN_TEXT,
   article,
@@ -385,18 +385,23 @@ test.describe('chapters', () => {
       expect(state.threshold).toBeCloseTo(midway, 2);
     }
 
-    // Focus reaches content under the mask before it opens: the index link is unmasked while it holds focus.
+    // The content beneath the title is never masked: while the threshold holds, the index travels as one
+    // intact block, and a link inside it is visible the moment it is focused.
     await placeTop('#hackathons', 0.6);
-    const masked = () => page.evaluate(() => getComputedStyle(document.querySelector('#hackathons .chapter__below')!).maskImage);
-    expect(await masked()).not.toBe('none');
+    const below = await page.evaluate(() => {
+      const el = document.querySelector('#hackathons .chapter__below')!;
+      const style = getComputedStyle(el);
+      return { mask: style.maskImage, clip: style.clipPath, transform: style.transform };
+    });
+    expect(below.mask).toBe('none');
+    expect(below.clip).toBe('none');
+    expect(below.transform, 'the index is still travelling into place').not.toMatch(settledTransform);
     await page.locator('#hackathons .hack__index-name').first().evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
-    expect(await masked()).toBe('none');
-    await page.keyboard.press('Escape');
-    await page.locator('#hackathons .hack__index-name').first().evaluate((el) => (el as HTMLElement).blur());
-    expect(await masked()).not.toBe('none');
+    await expect(page.locator('#hackathons .hack__index-name').first()).toBeVisible();
+    expect(await page.locator('#hackathons .hack__index-name').first().evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.5);
   });
 
-  test('the Experience takeover still covers the held media while its threshold resolves and the first role follows', async ({ page }) => {
+  test('the Experience takeover rises from the end of Hackathons while its threshold resolves, and the first role follows intact', async ({ page }) => {
     const placeTop = async (selector: string, fraction: number) => {
       await page.evaluate(
         ({ selector, fraction }) => {
@@ -408,26 +413,33 @@ test.describe('chapters', () => {
       await page.waitForTimeout(120);
     };
     const settledTransform = /^(none|matrix\(1, 0, 0, 1, 0, 0\)|matrix3d\(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1\))$/;
-    // The surface rising writes --takeover on itself and --covered on the chapter beneath; only the OpenCraft
-    // media plane recedes, and every word of the outgoing spread stays opaque.
+    // Experience starts exactly where Hackathons ends: no held media, no overlap, no empty tail after the trace.
+    const seam = await page.evaluate(() => {
+      const hack = document.getElementById('hackathons')!.getBoundingClientRect();
+      const exp = document.getElementById('experience')!.getBoundingClientRect();
+      const trace = document.querySelector('[data-testid="trace-opencraft"]')!.getBoundingClientRect();
+      return { gap: exp.top - hack.bottom, tail: hack.bottom - trace.bottom };
+    });
+    expect(Math.round(seam.gap)).toBe(0);
+    expect(seam.tail, 'only the spread padding follows the trace').toBeGreaterThanOrEqual(24);
+    expect(seam.tail).toBeLessThan(200);
+    // The surface rising writes --takeover on itself and --covered on the chapter beneath; every word of the
+    // outgoing spread stays opaque, and the first role's planes are whole blocks, never masked or faded.
     await placeTop('#experience', 0.65);
     const takeover = await page.evaluate(() => {
       const opaque = (selector: string) => Number(getComputedStyle(document.querySelector(selector)!).opacity);
+      // On phones the meta line is not displayed (the facts condense beside the lead), so only shown planes count.
+      const planes = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="project-judi"] .plane'))
+        .map((el) => getComputedStyle(el))
+        .filter((style) => style.display !== 'none')
+        .map((style) => ({ mask: style.maskImage, clip: style.clipPath, opacity: style.opacity, transform: style.transform }));
       return {
         takeover: Number(document.getElementById('experience')!.style.getPropertyValue('--takeover')),
         covered: Number(document.getElementById('hackathons')!.style.getPropertyValue('--covered')),
         heading: getComputedStyle(document.getElementById('experience-heading')!).transform,
         ink: getComputedStyle(document.querySelector('#experience-heading .chapter__title-ink')!).transform,
-        recedes: getComputedStyle(document.querySelector('#project-opencraft .recedes')!).transform,
-        recedesIsMedia: document.querySelector('#project-opencraft .recedes')!.classList.contains('spread__media'),
-        mediaOpacity: opaque('#project-opencraft .recedes'),
-        textOpacity: [
-          opaque('#project-opencraft [role="tabpanel"]'),
-          opaque('#project-opencraft [data-testid="flow-opencraft"]'),
-          opaque('#project-opencraft .spread__proof'),
-          opaque('#project-opencraft .spread__head'),
-        ],
-        firstRole: getComputedStyle(document.querySelector('[data-testid="project-judi"] .project__lead')!).maskImage,
+        textOpacity: [opaque('#project-opencraft [role="tabpanel"]'), opaque('#project-opencraft [data-testid="flow-opencraft"]'), opaque('#project-opencraft .spread__head')],
+        planes,
       };
     });
     expect(takeover.takeover).toBeGreaterThan(0);
@@ -435,25 +447,28 @@ test.describe('chapters', () => {
     expect(takeover.covered).toBeCloseTo(takeover.takeover, 3);
     expect(takeover.heading, 'the heading box itself is never transformed').toMatch(settledTransform);
     expect(takeover.ink).not.toMatch(settledTransform);
-    expect(takeover.recedesIsMedia).toBe(true);
-    expect(takeover.recedes).not.toMatch(settledTransform);
-    expect(takeover.mediaOpacity).toBe(1);
-    expect(takeover.textOpacity).toEqual([1, 1, 1, 1]);
-    expect(takeover.firstRole, 'the first role is still masked while the title resolves').not.toBe('none');
+    expect(takeover.textOpacity).toEqual([1, 1, 1]);
+    expect(takeover.planes.length).toBeGreaterThan(3);
+    for (const plane of takeover.planes) {
+      expect(plane.mask, 'role planes are never masked').toBe('none');
+      expect(plane.clip).toBe('none');
+      expect(plane.opacity).toBe('1');
+      expect(plane.transform, 'a role plane is still travelling into place').not.toMatch(settledTransform);
+    }
     await placeTop('#experience', 0.05);
     const settled = await page.evaluate(() => ({
       takeover: Number(document.getElementById('experience')!.style.getPropertyValue('--takeover')),
       ink: getComputedStyle(document.querySelector('#experience-heading .chapter__title-ink')!).transform,
       lead: getComputedStyle(document.querySelector('[data-testid="project-judi"] .project__lead')!).transform,
-      leadMask: getComputedStyle(document.querySelector('[data-testid="project-judi"] .project__lead')!).maskImage,
     }));
     expect(settled.takeover).toBe(1);
     expect(settled.ink).toMatch(settledTransform);
     expect(settled.lead).toMatch(settledTransform);
-    expect(settled.leadMask).toBe('none');
     for (const id of ['ventures', 'about']) {
       await expect(page.locator(`#${id}`)).toHaveAttribute('data-takeover', '');
     }
+    await expect(page.locator('#ventures')).toHaveAttribute('data-phase', 'threshold');
+    await expect(page.locator('#about')).not.toHaveAttribute('data-phase', /.*/);
   });
 
   test('each hackathon picture arrives as a broad poster measured on its figure, turns on the outer edge, and lands flat before it is read', async ({ page }, testInfo) => {
@@ -494,7 +509,8 @@ test.describe('chapters', () => {
         },
         { id, fraction },
       );
-      await page.waitForTimeout(120);
+      // Long enough for the caption's 240ms hold-and-show transition to finish.
+      await page.waitForTimeout(320);
     };
     const poster = desktop ? 1.5 : 1.18;
 
@@ -521,7 +537,7 @@ test.describe('chapters', () => {
     await placeMediaTop('animalabs', 0.45);
     state = await readMedia('animalabs');
     expect(state.state).toBe('arriving');
-    expect(state.media).toBeCloseTo((0.6 - 0.45) / (0.6 - 0.22), 2);
+    expect(state.media).toBeCloseTo((PHASES.media.from - 0.45) / (PHASES.media.from - PHASES.media.to), 2);
     expect(state.turn, 'the AnimaLabs plane is turned').not.toBe(0);
     expect(state.scale).toBeGreaterThan(1.05);
     expect(state.scale).toBeLessThan(poster);
@@ -644,45 +660,131 @@ test.describe('chapters', () => {
     expect(state.ruleOrigin).not.toMatch(/^0px /);
   });
 
-  test('desktop: the OpenCraft media holds while the light Experience surface advances over it', async ({ page }, testInfo) => {
+  test('OpenCraft reads as an introduction beside its picture and then a full-width task trace, laid out by the room it has', async ({ page }, testInfo) => {
+    const desktop = testInfo.project.name === 'desktop';
+    const spread = article(page, 'opencraft');
+    await expect(spread.locator('img')).toHaveCount(1);
+    await expect(spread.locator('[role="tablist"]')).toHaveCount(1);
+    await expect(spread.locator('[data-testid="flow-opencraft"]')).toHaveCount(1);
+    expect(await spread.locator('figure.spread__media').evaluate((el) => getComputedStyle(el).position), 'nothing is held any more').not.toBe('sticky');
+    await spread.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await page.waitForTimeout(350);
+    const layout = await spread.evaluate((el) => {
+      const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+      const grid = el.querySelector('.spread__grid') as HTMLElement;
+      const style = getComputedStyle(grid);
+      const media = rect('.spread__media');
+      const head = rect('.spread__head');
+      const proof = rect('.spread__proof');
+      const trace = rect('[data-testid="trace-opencraft"]');
+      return {
+        content: grid.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+        media,
+        head,
+        proof,
+        trace,
+        layout: (el.querySelector('[data-testid="trace-opencraft"]') as HTMLElement).dataset.layout,
+      };
+    });
+    // The trace is a second act under the whole introduction, as wide as the content, with the proof links above it.
+    expect(layout.trace.top).toBeGreaterThanOrEqual(Math.max(layout.media.bottom, layout.proof.bottom) - 1);
+    expect(Math.abs(layout.trace.width - layout.content)).toBeLessThanOrEqual(1);
+    if (desktop) {
+      expect(layout.proof.left, 'the proof links sit beside the picture, in the title column').toBeGreaterThanOrEqual(layout.media.right);
+      expect(layout.proof.left).toBeCloseTo(layout.head.left, 0);
+      expect(layout.layout, 'with 1376px of room the trace draws its map').toBe('mapped');
+    } else {
+      expect(layout.layout, 'in one column the trace is a vertical path').toBe('path');
+    }
+    // Every stage box holds its label and note without clipping, and nothing widens the document.
+    const fit = await spread.evaluate((el) => ({
+      over: Array.from(el.querySelectorAll<HTMLElement>('.trace__stage-button'))
+        .filter((b) => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1)
+        .map((b) => b.textContent?.trim().slice(0, 24)),
+      scrollWidth: document.documentElement.scrollWidth,
+      width: window.innerWidth,
+    }));
+    expect(fit.over).toEqual([]);
+    expect(fit.scrollWidth).toBeLessThanOrEqual(fit.width);
+    if (!desktop) {
+      // The explanation sits directly under the selected stage, and a keyboard step keeps both on screen.
+      await spread.locator('[data-testid="flow-step-opencraft-agents"] button').scrollIntoViewIfNeeded();
+      await spread.locator('[data-testid="flow-step-opencraft-agents"] button').focus();
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(450);
+      const after = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement;
+        const stage = active.closest('.trace__stage') as HTMLElement;
+        const panel = document.querySelector('[data-testid="contribution-panel-opencraft"]') as HTMLElement;
+        const a = active.getBoundingClientRect();
+        const p = panel.getBoundingClientRect();
+        return {
+          stage: stage.dataset.testid,
+          panelInsideStage: stage.contains(panel),
+          activeInView: a.top >= 0 && a.bottom <= window.innerHeight,
+          panelBelowButton: p.top >= a.bottom - 1,
+          panelTopInView: p.top >= 0 && p.top < window.innerHeight,
+        };
+      });
+      expect(after.stage).toBe('flow-step-opencraft-postgres');
+      expect(after.panelInsideStage).toBe(true);
+      expect(after.activeInView).toBe(true);
+      expect(after.panelBelowButton).toBe(true);
+      expect(after.panelTopInView).toBe(true);
+    }
+  });
+
+  test('desktop: the trace chooses its map or path by its own width, and the map fits at 1280 by 600 while 1024 takes the path', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
-    const clearance = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-clearance')));
-    const media = article(page, 'opencraft').locator('figure.spread__media');
-    expect(await media.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
-    // Read down the right column: the media stays at the top of the viewport while the text scrolls.
-    await page.locator('#project-opencraft .spread__proof').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await page.waitForTimeout(150);
-    let box = await requireBox(media);
-    // Held at the header line; the recede may already have lifted it by up to 4vh.
-    const held = clearance + 16;
-    expect(box.y, 'the media is held under the header').toBeLessThanOrEqual(held + 1);
-    expect(box.y, 'the media is held under the header').toBeGreaterThanOrEqual(held - 40);
-    // The cover: Experience's surface rises over the held media before the media is pushed away.
-    await page.evaluate(() => {
-      const top = document.getElementById('experience')!.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({ top: top - window.innerHeight * 0.55, behavior: 'instant' });
-    });
-    await page.waitForTimeout(150);
-    box = await requireBox(media);
-    const experience = await requireBox(chapter(page, 'experience'));
-    expect(experience.y, 'the paper edge has risen above the bottom of the held media').toBeLessThan(box.y + box.height);
-    expect(experience.y, 'and the media is still visible above it').toBeGreaterThan(box.y + 40);
-    expect(box.y, 'the media is still held, not pushed').toBeLessThanOrEqual(held + 1);
-    expect(box.y, 'the media is still held, not pushed').toBeGreaterThanOrEqual(held - 40);
-    const text = await page.evaluate(() =>
-      ['[role="tabpanel"]', '[data-testid="flow-opencraft"]', '.spread__proof'].map((s) => Number(getComputedStyle(document.querySelector(`#project-opencraft ${s}`)!).opacity)),
-    );
-    expect(text).toEqual([1, 1, 1]);
-    // Under reduced motion the same reader meets plain document order: no hold, no overlap.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.waitForTimeout(100);
-    expect(await media.evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
-    const stacked = await page.evaluate(() => {
-      const hack = document.getElementById('hackathons')!.getBoundingClientRect();
-      const exp = document.getElementById('experience')!.getBoundingClientRect();
-      return exp.top - hack.bottom;
-    });
-    expect(Math.round(stacked)).toBe(0);
+    for (const [width, height, expected] of [
+      [1280, 600, 'mapped'],
+      [1024, 768, 'path'],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(250);
+      await page.locator('[data-testid="trace-opencraft"]').scrollIntoViewIfNeeded();
+      const state = await page.evaluate(() => {
+        const trace = document.querySelector('[data-testid="trace-opencraft"]') as HTMLElement;
+        return {
+          layout: trace.dataset.layout,
+          width: trace.getBoundingClientRect().width,
+          over: Array.from(trace.querySelectorAll<HTMLElement>('.trace__stage-button'))
+            .filter((b) => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1)
+            .map((b) => b.textContent?.trim().slice(0, 24)),
+          marker: trace.querySelectorAll('[data-testid="trace-marker-opencraft"]').length,
+          scrollWidth: document.documentElement.scrollWidth,
+        };
+      });
+      expect(state.layout, `${width}px wide`).toBe(expected);
+      expect(state.marker).toBe(expected === 'mapped' ? 1 : 0);
+      expect(state.over, `${width}px: every stage label and note fits its box`).toEqual([]);
+      expect(state.scrollWidth).toBeLessThanOrEqual(width);
+      // Direct destinations land settled on this window too: the phases end above the header landing.
+      for (const id of ['hackathons', 'project-animalabs', 'project-opencraft', 'experience', 'ventures']) {
+        await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        await page.waitForTimeout(200);
+        const landed = await page.evaluate((id) => {
+          const el = document.getElementById(id)!;
+          const chapter = el.closest('.chapter') as HTMLElement;
+          const spread = el.classList.contains('spread') ? el : null;
+          const heading = el.querySelector('h2, h3')!.getBoundingClientRect();
+          return {
+            headingTop: heading.top,
+            headingBottom: heading.bottom,
+            threshold: chapter.dataset.thresholdState,
+            media: spread?.dataset.mediaState,
+            plane: spread ? getComputedStyle(spread.querySelector('.media__plane')!).transform : 'none',
+          };
+        }, id);
+        expect(landed.headingTop, `#${id} heading below the header at ${width}x${height}`).toBeGreaterThanOrEqual(80);
+        expect(landed.headingBottom).toBeLessThanOrEqual(height);
+        expect(landed.threshold, `#${id} threshold settled at ${width}x${height}`).toBe('settled');
+        if (landed.media !== undefined) {
+          expect(landed.media, `#${id} media settled at ${width}x${height}`).toBe('settled');
+          expect(landed.plane).toBe('none');
+        }
+      }
+    }
   });
 
   test('the AnimaLabs controls change the explanation and highlight the matching steps', async ({ page }) => {
@@ -750,19 +852,47 @@ test.describe('chapters', () => {
     await expect(node.locator(`a[href="${project.award?.proof.href}"]`).first()).toBeVisible();
   });
 
-  test('the OpenCraft controls explain the backend and highlight the schematic', async ({ page }) => {
+  test('the OpenCraft trace moves one marker through the real stages and explains what was built at each', async ({ page }) => {
     const project = projectById.opencraft;
     const panel = contributionPanel(page, project.id);
-    await contributionTab(page, project.id, 'memory').scrollIntoViewIfNeeded();
+    const trace = page.locator('[data-testid="trace-opencraft"]');
+    const stage = (id: string) => flowStep(page, project.id, id);
+    await trace.scrollIntoViewIfNeeded();
+    // Deterministic start: the first contribution and the first stage it names.
+    await expect(trace).toHaveAttribute('data-contribution', 'jobs');
+    await expect(trace).toHaveAttribute('data-stage', 'agents');
+    await expect(stage('agents')).toHaveAttribute('data-active', 'true');
+    await expect(stage('agents')).toHaveAttribute('aria-current', 'step');
+    // A contribution tab names its stages and keeps the marker where it already is if it names it.
     await contributionTab(page, project.id, 'memory').click();
     await expect(panel).toContainText('pgvector');
-    await expect(flowStep(page, project.id, 'pgvector')).toHaveAttribute('data-active', 'true');
-    await expect(flowStep(page, project.id, 'realtime')).toHaveAttribute('data-active', 'false');
+    await expect(panel).toHaveAttribute('data-contribution', 'memory');
+    await expect(trace).toHaveAttribute('data-stage', 'agents');
+    for (const id of ['agents', 'pgvector']) await expect(stage(id)).toHaveAttribute('data-named', 'true');
+    for (const id of ['postgres', 'realtime', 'harness']) await expect(stage(id)).toHaveAttribute('data-named', 'false');
+    // A contribution that does not name the current stage moves the marker to its first stage.
     await contributionTab(page, project.id, 'testing').click();
     await expect(panel).toContainText('job contention, memory writes, and chat-based task handoff');
-    await expect(flowStep(page, project.id, 'harness')).toHaveAttribute('data-active', 'true');
-    await expect(flowStep(page, project.id, 'pgvector')).toHaveAttribute('data-active', 'false');
+    await expect(trace).toHaveAttribute('data-stage', 'harness');
+    await expect(stage('harness')).toHaveAttribute('data-active', 'true');
+    await expect(stage('agents')).toHaveAttribute('data-active', 'false');
+    await expect(page.locator('[data-testid="relations-opencraft"]')).toContainText('Minecraft agents');
+    // A stage button picks the contribution that names it and shows that stage's exact sentence.
+    await stage('realtime').locator('button').click();
+    await expect(trace).toHaveAttribute('data-stage', 'realtime');
+    await expect(panel).toHaveAttribute('data-contribution', 'jobs');
+    await expect(panel).toHaveAttribute('data-stage', 'realtime');
+    await expect(panel).toContainText('Supabase Realtime pushes the changes out to the agents');
+    // Arrow keys on the focused stage walk the marker and move focus with it.
+    await stage('realtime').locator('button').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(trace).toHaveAttribute('data-stage', 'pgvector');
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement).closest('.trace__stage')?.getAttribute('data-testid'))).toBe('flow-step-opencraft-pgvector');
+    await page.keyboard.press('Home');
+    await expect(trace).toHaveAttribute('data-stage', 'agents');
+    // The factual summary, figures, and links stay outside the control, visible.
     const node = article(page, project.id);
+    await expect(node.locator('.spread__summary')).toHaveText(project.summary);
     await expect(node.locator('a[href="https://github.com/MarcDasilva/OpenCraft"]').first()).toBeVisible();
     await expect(node.locator('a[href="https://devpost.com/software/opencraft"]').first()).toBeVisible();
   });

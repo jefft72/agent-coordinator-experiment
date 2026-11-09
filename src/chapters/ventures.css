@@ -3,9 +3,9 @@
    with its role and dates at the baseline, two evidence figures side by side
    with the number large and its qualification directly beneath, a readable
    flow, three ownership blocks, and the links. UPlate reverses the balance:
-   a tall phone screenshot gallery on the left carries the weight beside the
-   name, a small stat row, and a reading column on the right. Hairlines only,
-   no bordered boxes. */
+   the fan of real phone screenshots on the left (ScreenFan, in its own
+   stylesheet) carries the weight beside the name, a small stat row, and a
+   reading column on the right. Hairlines only, no bordered boxes. */
 
 /* The Diffex name follows the VENTURES title closely enough to arrive with
    it on the takeover; more air sits between the stories and before About. */
@@ -93,7 +93,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-/* UPlate: gallery column on the left, name above the reading column on the right. */
+/* UPlate: the screen fan's column on the left, name above the reading column on the right. */
 .venture--uplate {
   display: grid;
   grid-template-columns: minmax(280px, 312px) minmax(0, 1fr);
@@ -109,9 +109,6 @@
   grid-area: head;
   display: grid;
   gap: 20px;
-}
-.venture--uplate .gallery {
-  grid-area: gallery;
 }
 .venture-uplate__text {
   grid-area: text;
@@ -132,65 +129,6 @@
 }
 .blocks.venture-uplate__blocks {
   margin-top: 48px;
-}
-
-/* Gallery: controls and counter on top, then one screenshot at its real aspect ratio with its caption. */
-.gallery {
-  display: grid;
-  gap: 16px;
-}
-.gallery__controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.gallery__button {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 50%;
-  color: var(--paper);
-  transition: border-color 200ms var(--ease-out);
-}
-.gallery__button:hover,
-.gallery__button:focus-visible {
-  border-color: var(--paper);
-}
-.gallery__button:focus-visible {
-  border-radius: 50%;
-}
-.gallery__button svg {
-  width: 20px;
-  height: 20px;
-}
-.gallery__counter {
-  min-width: 5ch;
-  text-align: center;
-  font: 500 var(--small-size) / 1 var(--text);
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  color: var(--paper);
-}
-.gallery__slide[hidden] {
-  display: none;
-}
-.gallery__slide .media img {
-  border: 1px solid var(--rule);
-}
-
-/* Arrival of the UPlate story: the gallery frame opens from its outer edge
-   toward the name, like the hackathon media, while the name and text arrive
-   on the same progress. */
-@media (prefers-reduced-motion: no-preference) {
-  .venture--uplate .gallery {
-    clip-path: inset(0 calc((1 - var(--reveal, 1)) * 26%) 0 0);
-  }
-  .venture--uplate .gallery__slide .media img {
-    transform: scale(calc(1 + (1 - var(--reveal, 1)) * 0.06));
-    transform-origin: 0 0;
-  }
 }
 
 @media (max-width: 1199px) {
