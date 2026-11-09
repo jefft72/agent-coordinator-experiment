@@ -171,7 +171,12 @@ export function useWorldTransition(destination: Destination, routeState: { origi
     const originFocus = !toWorld && change.originKey ? document.querySelector<HTMLElement>(`[data-origin-focus="${change.originKey}"]`) : null;
     const reduced = reducedMotion();
 
+    // Every effect of this change, cancelled at settlement so no fill-forwards
+    // value outlives the flight: a retained opacity would otherwise override
+    // the inline styles the next flight sets on the same surfaces.
+    const animations: Animation[] = [];
     const settle = () => {
+      for (const animation of animations.splice(0)) animation.cancel();
       root.removeAttribute('data-transition');
       document.querySelectorAll(`.${CLONE_CLASS}`).forEach((node) => node.remove());
       for (const surface of document.querySelectorAll<HTMLElement>('[data-world-visual], [data-transition-media]')) surface.style.removeProperty('opacity');
@@ -220,7 +225,6 @@ export function useWorldTransition(destination: Destination, routeState: { origi
         return;
       }
       setPhase(plan.phase);
-      const animations: Animation[] = [];
       const { timing } = plan;
       const ease = 'cubic-bezier(0.65, 0, 0.35, 1)';
       const out = 'cubic-bezier(0.22, 1, 0.36, 1)';
