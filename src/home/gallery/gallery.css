@@ -76,8 +76,9 @@
 }
 
 /* The stage: both panels fill it; the seam is cut with clip-path from the
-   shared --split and --lean-px, so a selection moves surface, band, award and
-   seam as one composition over 450ms. */
+   shared --split and --lean-px. The registered --split is the one animated
+   value, so clip, inner widths, seam and apertures move as one composition
+   over 450ms with nothing lagging behind the cut. */
 .gallery__stage {
   --split: 62%;
   --lean-px: 26px;
@@ -111,13 +112,11 @@
 .panel[data-side='first'] .panel__inner {
   left: 0;
   width: calc(var(--split) + var(--lean-px) / 2);
-  transition: width 450ms var(--ease-in-out);
 }
 .panel[data-side='second'] .panel__inner {
   left: calc(var(--split) - var(--lean-px) / 2);
   right: 0;
   padding-left: var(--lean-px);
-  transition: left 450ms var(--ease-in-out);
 }
 .panel--animalabs {
   background: var(--anima-field);
@@ -176,7 +175,7 @@
   overflow: hidden;
   background: #2a2036;
   box-shadow: 0 0 0 1px var(--anima-rim), 0 0 0 10px var(--anima-field), 0 0 0 11px rgba(203, 184, 232, 0.14);
-  transition: width 450ms var(--ease-in-out), transform 450ms var(--ease-in-out);
+  transition: transform 450ms var(--ease-in-out), top 450ms var(--ease-in-out);
 }
 .panel--animalabs[data-selected='true'] .aperture {
   transform: translateX(8px) scale(1.015);
@@ -320,7 +319,6 @@
   background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--paper) 50%, transparent calc(50% + 1px));
   pointer-events: none;
   z-index: 3;
-  transition: left 450ms var(--ease-in-out);
 }
 
 /* The optical surface draws only the selected picture, only while a lens is active. */
