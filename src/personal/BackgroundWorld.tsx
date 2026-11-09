@@ -14,19 +14,22 @@ export interface BackgroundWorldProps {
  * from the content, set as one ledger. The left column names the kind of
  * fact, the right column is the fact itself, large enough to be the page's
  * visual material. No dates beyond those the content supplies, so none.
+ * The heading carries id world-title-background and tabIndex -1, and the
+ * Back link data-testid world-back-background, matching the other worlds
+ * so the route controller can focus and find them the same way.
  */
 export function BackgroundWorld({ backHref, onBack }: BackgroundWorldProps) {
   return (
-    <article className="background" data-testid="background-world" aria-labelledby="background-heading">
+    <article className="background" data-testid="background-world" aria-labelledby="world-title-background">
       <div className="background__bar">
-        <a className="background__back" href={backHref} onClick={onBack} data-testid="background-back">
+        <a className="background__back" href={backHref} onClick={onBack} data-testid="world-back-background">
           Back to work
         </a>
         <span className="background__owner">{identity.name}</span>
       </div>
 
       <header className="background__head" data-world-visual="">
-        <h1 className="background__title" id="background-heading">
+        <h1 className="background__title" id="world-title-background" tabIndex={-1}>
           Background
         </h1>
       </header>

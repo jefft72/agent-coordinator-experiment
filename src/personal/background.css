@@ -64,6 +64,7 @@
   margin-top: 56px;
 }
 .background__title {
+  outline: 0;
   font: 900 var(--chapter-size) / 0.84 var(--display);
   text-transform: uppercase;
   letter-spacing: -0.005em;

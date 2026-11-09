@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { anchorHref, backgroundHref } from './destinations';
 import {
   COMMAND_NAMES,
@@ -18,8 +18,10 @@ export type NavigateHandler = (event: MouseEvent<HTMLAnchorElement>, href: strin
 const EXTERNAL = /^https?:\/\//;
 const COMMAND_LIST = COMMAND_NAMES.join(', ');
 
+type LinkedItem = TerminalItem & { href: string };
+
 /** The standing destinations shown under the prompt, in page order. */
-const STANDING_LINKS: TerminalItem[] = [
+const STANDING_LINKS: LinkedItem[] = [
   { label: 'Hackathons', href: anchorHref('hackathons') },
   { label: 'Experience', href: anchorHref('experience') },
   { label: 'Ventures', href: anchorHref('ventures') },
@@ -28,7 +30,7 @@ const STANDING_LINKS: TerminalItem[] = [
 ];
 
 interface LinkProps {
-  item: TerminalItem & { href: string };
+  item: LinkedItem;
   className?: string;
   onNavigate?: NavigateHandler;
   anchorRef?: (element: HTMLAnchorElement | null) => void;
@@ -124,11 +126,18 @@ export function NavTerminal({ onNavigate }: { onNavigate?: NavigateHandler }) {
   const anchors = useRef(new Map<string, HTMLAnchorElement>());
   const inputId = useId();
 
-  const registerAnchor = useCallback(
-    (href: string) => (element: HTMLAnchorElement | null) => {
-      if (element) anchors.current.set(href, element);
-      else anchors.current.delete(href);
-    },
+  /* One stable ref callback per standing link, so React attaches each anchor once. */
+  const anchorRefs = useMemo(
+    () =>
+      new Map(
+        STANDING_LINKS.map((item) => [
+          item.href,
+          (element: HTMLAnchorElement | null) => {
+            if (element) anchors.current.set(item.href, element);
+            else anchors.current.delete(item.href);
+          },
+        ]),
+      ),
     [],
   );
 
@@ -219,10 +228,10 @@ export function NavTerminal({ onNavigate }: { onNavigate?: NavigateHandler }) {
         {STANDING_LINKS.map((item) => (
           <TerminalLink
             key={item.href}
-            item={{ ...item, href: item.href ?? '' }}
+            item={item}
             className="term__standing"
             onNavigate={onNavigate}
-            anchorRef={registerAnchor(item.href ?? '')}
+            anchorRef={anchorRefs.get(item.href)}
           />
         ))}
       </nav>
