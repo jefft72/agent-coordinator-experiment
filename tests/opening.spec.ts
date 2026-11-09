@@ -441,8 +441,9 @@ test.describe('opening', () => {
 
   test('the introduction: the stage pins for the fall, the gallery appears inside the pane and becomes the page at the end, and the way back rebuilds the rest', async ({ page }, testInfo) => {
     await gotoAndSettle(page, '/?intro=skip');
-    const state = await waitForRenderState(page, SETTLED_RENDER_STATES);
-    test.skip(state !== 'ready', 'the fall needs the live scene');
+    // This is required coverage in the configured WebGL-enabled Chrome project.
+    // A pending poster must not silently skip the central entrance contract.
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'ready', { timeout: 20_000 });
     await expect(htmlRoot(page)).toHaveAttribute('data-intro-live', 'true');
     const end = await openingHeight(page);
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
@@ -620,7 +621,7 @@ test.describe('opening', () => {
     const motion = await page.evaluate(() => {
       const nodes = Array.from(
         document.querySelectorAll<HTMLElement>(
-          '#hackathons, #experience, #ventures, #about, #hackathons h2, #ventures h2, [data-origin-focus], [data-transition-media]',
+          '#hackathons, #experience, #ventures, #about, #hackathons h2, #ventures h2, .experience__rail, .experience__head',
         ),
       );
       return nodes
@@ -674,19 +675,19 @@ test.describe('opening', () => {
     expect(state.live).toBe('static');
   });
 
-  test('desktop: tablet widths keep both employer names inside the viewport with their entry controls', async ({ page }, testInfo) => {
+  test('desktop: tablet widths keep employer names and role details inside the viewport', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
     await page.setViewportSize({ width: 820, height: 1100 });
     await gotoAndSettle(page, '/?intro=skip');
     for (const id of ['judi', 'rtx'] as const) {
-      const employer = page.getByTestId(`experience-${id}`);
+      const employer = page.getByTestId(`project-${id}`);
       await scrollIntoView(employer);
-      const name = await requireBox(employer.locator('[data-transition-media]'));
+      const name = await requireBox(employer.locator('h3.project__title'));
       expect(name.x, `${id} name starts inside the viewport`).toBeGreaterThanOrEqual(0);
       expect(name.x + name.width, `${id} name ends inside the viewport`).toBeLessThanOrEqual(820 + 1);
-      expect(name.width, `${id} name is the scene's material`).toBeGreaterThan(200);
-      await expect(page.getByTestId(`experience-enter-${id}`)).toBeVisible();
-      await expect(page.getByTestId(`experience-nav-${id}`).locator('a')).toHaveCount(2);
+      expect(name.width, `${id} employer name has a readable column`).toBeGreaterThan(100);
+      await expect(employer.locator('.experience__facts')).toBeVisible();
+      await expect(employer.locator('.experience__facts dt')).toHaveText(['Organisation', 'Role', 'Dates', 'Location']);
     }
     expect(await documentScrollWidth(page)).toBeLessThanOrEqual(820);
   });
