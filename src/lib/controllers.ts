@@ -39,6 +39,12 @@ export function installMotionControllers(): () => void {
 
   let lastState: HandoffState | null = null;
   const onScroll = () => {
+    if (root.dataset.route === 'world') {
+      // A world is the document: the opening is hidden and the scene rests.
+      motion.active = false;
+      publishActive();
+      return;
+    }
     const vh = window.innerHeight || 1;
     const y = window.scrollY || 0;
     const opening = document.getElementById('opening');
@@ -91,6 +97,7 @@ export function installMotionControllers(): () => void {
   window.addEventListener('blur', onPointerLeave);
   document.addEventListener('visibilitychange', onVisibility);
   reduced.addEventListener('change', onReduced);
+  window.addEventListener('jt:route', onScroll);
   onScroll();
 
   return () => {
@@ -101,6 +108,7 @@ export function installMotionControllers(): () => void {
     window.removeEventListener('blur', onPointerLeave);
     document.removeEventListener('visibilitychange', onVisibility);
     reduced.removeEventListener('change', onReduced);
+    window.removeEventListener('jt:route', onScroll);
     delete root.dataset.handoff;
     root.style.removeProperty('--handoff');
     root.style.removeProperty('--handoff-px');

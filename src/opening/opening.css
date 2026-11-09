@@ -290,3 +290,51 @@
     white-space: nowrap;
   }
 }
+
+/* On a world the header has no field of its own: the name and the one Back
+   control each sit on a small solid backing, so the pair stays readable over
+   any world's palette and above the transition layer. */
+.site-header[data-mode='world'] {
+  background-color: transparent;
+  color: var(--paper);
+  padding-top: 16px;
+}
+.site-header[data-mode='world'] .site-header__home,
+.site-header__back {
+  display: inline-block;
+  line-height: 1;
+  padding: 11px 14px;
+  background: rgba(10, 11, 13, 0.78);
+  color: var(--paper);
+  text-decoration: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.site-header__back:hover,
+.site-header__back:focus-visible {
+  background: var(--paper);
+  color: var(--field);
+}
+.site-header[data-mode='world'] :focus-visible {
+  box-shadow: 0 0 0 2px var(--field), 0 0 0 4px var(--paper);
+}
+@media (max-width: 767px) {
+  .site-header[data-mode='world'] .site-header__home {
+    display: inline-block;
+  }
+}
+
+/* Zones under the header on the new home document. */
+html[data-zone='gallery'] {
+  --zone-field: var(--field);
+}
+html[data-zone='judi'] {
+  --zone-field: var(--paper-field);
+  --zone-paper: var(--ink);
+}
+html[data-zone='rtx'] {
+  --zone-field: #0c1118;
+}
+html[data-zone='ventures'] {
+  --zone-field: #111216;
+}

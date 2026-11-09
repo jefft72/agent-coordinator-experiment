@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from '../scene/motion';
+import { parseDestination } from '../router/destination';
 
 export type LoadState = 'loading' | 'reveal' | 'ready' | 'bypassed' | 'failed';
 
@@ -25,6 +26,8 @@ function readIntroPreference(): 'play' | 'skip' {
   if (params.get('intro') === 'skip') return 'skip';
   if (params.get('intro') === 'play') return 'play';
   if (window.location.hash && window.location.hash !== '#top') return 'skip';
+  // A direct load of a world is a page of its own; the opening's intro belongs to the home document.
+  if (parseDestination(window.location.search).kind !== 'home') return 'skip';
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'skip';
   try {
     if (window.sessionStorage.getItem(INTRO_STORAGE_KEY) === 'seen') return 'skip';

@@ -1,0 +1,33 @@
+/* The transition layer: the world sits fixed over the home while a flight
+   runs, and the clone of the selected picture flies above both. The header
+   (z 10) stays above everything here; the loader (z 50) above that. */
+.world {
+  position: relative;
+  z-index: 2;
+  background: var(--field);
+  min-height: 100vh;
+}
+.world--fixed {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 5;
+}
+.flight {
+  position: fixed;
+  z-index: 8;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--field);
+}
+.flight img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+html[data-transition] .home {
+  pointer-events: none;
+}
+html[data-transition] .world {
+  pointer-events: none;
+}

@@ -1,0 +1,6 @@
+.home {
+  position: relative;
+}
+.home[hidden] {
+  display: none;
+}
