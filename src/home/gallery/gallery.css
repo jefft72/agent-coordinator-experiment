@@ -373,6 +373,8 @@
   }
   .panel__field {
     position: relative;
+    /* In normal flow the field is as tall as its picture, so only its width is contained. */
+    container-type: inline-size;
   }
   .panel--animalabs .panel__field {
     padding: 48px var(--gutter) 34px;

@@ -1,10 +1,9 @@
 import type { MouseEvent } from 'react';
 import { Opening } from '../opening/Opening';
-import { hrefFor, type Destination } from '../router/destination';
+import { PersonalWorld } from '../personal/PersonalWorld';
 import { HackathonGallery, type EnterWorld } from './gallery/HackathonGallery';
 import { ExperienceScenes } from './experience/ExperienceScenes';
 import { VenturesGallery } from './ventures/VenturesGallery';
-import { PersonalWorld } from '../integration/worlds';
 import './home.css';
 
 export interface HomeProps {
@@ -18,14 +17,13 @@ export interface HomeProps {
  * laptop's pose survive) and is revealed again, at the same scroll, on return.
  */
 export function Home({ onEnter, onNavigate }: HomeProps) {
-  const background: Destination = { kind: 'background' };
   return (
     <div className="home" id="home" data-testid="home">
       <Opening />
       <HackathonGallery onEnter={onEnter} />
       <ExperienceScenes onEnter={onEnter} />
       <VenturesGallery onEnter={onEnter} />
-      <PersonalWorld backgroundHref={hrefFor(background)} onNavigate={onNavigate} />
+      <PersonalWorld onNavigate={onNavigate} />
     </div>
   );
 }

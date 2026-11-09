@@ -59,13 +59,18 @@ export default function App() {
     [route],
   );
 
+  // Links in the personal scene are plain anchors; the clicked one is marked
+  // as the origin so Back restores both the home's scroll and its focus.
   const navigateHref = useCallback(
     (event: MouseEvent<HTMLAnchorElement>, href: string) => {
       if (!plainActivation(event)) return;
       const destination = destinationFromHref(href);
       if (!destination || destination.kind === 'home') return;
       event.preventDefault();
-      route.navigate(destination);
+      const anchor = event.currentTarget;
+      const originKey = anchor.dataset.originFocus ?? `personal:${anchor.dataset.hotspot ?? anchor.dataset.command ?? href}`;
+      anchor.dataset.originFocus = originKey;
+      route.navigate(destination, { originKey });
     },
     [route],
   );
@@ -74,9 +79,9 @@ export default function App() {
     (event: MouseEvent<HTMLAnchorElement>) => {
       if (!plainActivation(event)) return;
       event.preventDefault();
-      route.back();
+      route.back(returnScene(transition.world ?? route.destination));
     },
-    [route],
+    [route, transition.world],
   );
 
   const home = useCallback(

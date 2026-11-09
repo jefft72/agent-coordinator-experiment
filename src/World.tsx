@@ -1,6 +1,8 @@
 import type { MouseEventHandler } from 'react';
 import { experience, projectById } from './content/site';
-import { BackgroundWorld, ExperienceWorld, ProjectWorld } from './integration/worlds';
+import { BackgroundWorld } from './personal/BackgroundWorld';
+import { ExperienceWorld } from './worlds/ExperienceWorld';
+import { ProjectWorld } from './worlds/ProjectWorld';
 import type { Destination } from './router/destination';
 
 export interface WorldProps {
@@ -32,7 +34,7 @@ export function World({ destination, backHref, onBack }: WorldProps) {
       content = null;
   }
   return (
-    <div className="world" id="world" data-testid="world" data-world={destination.kind === 'home' ? '' : destination.kind === 'background' ? 'background' : destination.id}>
+    <div className="route-world" id="world" data-testid="world" data-route-world={destination.kind === 'background' ? 'background' : destination.kind === 'home' ? '' : destination.id}>
       {content}
     </div>
   );

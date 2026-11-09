@@ -35,8 +35,8 @@ export interface Route {
   state: RouteState;
   /** Moves to a destination, pushing history. Returns false if already there. */
   navigate: (destination: Destination, options?: NavigateOptions) => boolean;
-  /** Goes back if the previous entry is this site's home, otherwise navigates home. */
-  back: () => void;
+  /** Goes back if the previous entry is this site's home, otherwise replaces the entry with the given home scene. */
+  back: (fallback: Destination) => void;
 }
 
 function readState(): RouteState {
@@ -104,12 +104,15 @@ export function useRoute(onChange?: (change: RouteChange) => void): Route {
     [apply],
   );
 
-  const back = useCallback(() => {
-    // A direct load has no previous entry of ours to return to; a visit from the home page does.
-    const cameFromHome = readState().originKey !== undefined;
-    if (cameFromHome && window.history.length > 1) window.history.back();
-    else navigate({ kind: 'home', scene: 'hackathons' }, { replace: true });
-  }, [navigate]);
+  const back = useCallback(
+    (fallback: Destination) => {
+      // A direct load has no previous entry of ours to return to; a visit from the home page does.
+      const cameFromHome = readState().originKey !== undefined;
+      if (cameFromHome && window.history.length > 1) window.history.back();
+      else navigate(fallback, { replace: true });
+    },
+    [navigate],
+  );
 
   return { destination, state, navigate, back };
 }

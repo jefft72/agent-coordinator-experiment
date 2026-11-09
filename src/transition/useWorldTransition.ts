@@ -55,32 +55,40 @@ interface Picture {
 const COVER: Picture['frame'] = { x: 0, y: 0, width: 1, height: 1 };
 
 /**
- * What a media element actually shows: the picture, and which part of it. A
- * fixed data-crop is read directly; otherwise the cover fit of the natural
- * picture at its object position is computed, so the clone starts and ends
- * on exactly the pixels the DOM shows on both pages.
+ * What a media element actually shows: the picture, and which part of it.
+ * The source rectangle is derived from the rendered geometry, the image box
+ * inside the frame plus the cover or contain fit of the natural picture
+ * inside that box, so the clone starts and lands on exactly the pixels the
+ * DOM shows on both pages, whatever CSS positioned them. The frame's
+ * rendered corner radius travels with it, so an aperture opens into a
+ * rectangle and closes back into a circle.
  */
 function pictureOf(element: HTMLElement | null): Picture {
   const img = element?.matches('img') ? (element as HTMLImageElement) : (element?.querySelector('img') ?? null);
   if (!img || !element) return { src: null, frame: COVER, radius: '0' };
-  const radius = element.dataset.transitionShape === 'ellipse' ? '50%' : '0';
+  const radius = getComputedStyle(element).borderRadius || '0';
   const src = img.currentSrc || img.src;
   const natural = { width: img.naturalWidth || Number(img.getAttribute('width')) || 1, height: img.naturalHeight || Number(img.getAttribute('height')) || 1 };
   const box = element.getBoundingClientRect();
   if (box.width < 1 || box.height < 1) return { src, frame: COVER, radius };
-  const crop = element.dataset.crop?.split(/\s+/).map(Number);
-  if (crop && crop.length === 4 && crop.every(Number.isFinite)) {
-    const [cx, cy, cw] = crop;
-    const scale = box.width / cw;
-    return { src, frame: { x: (-cx * scale) / box.width, y: (-cy * scale) / box.height, width: (natural.width * scale) / box.width, height: (natural.height * scale) / box.height }, radius };
+  const imgBox = img.getBoundingClientRect();
+  const style = getComputedStyle(img);
+  let drawn = { left: imgBox.left, top: imgBox.top, width: imgBox.width, height: imgBox.height };
+  if (style.objectFit === 'cover' || style.objectFit === 'contain') {
+    const position = (style.objectPosition || '50% 50%').split(/\s+/).map((part) => Number.parseFloat(part) / 100);
+    const px = Number.isFinite(position[0]) ? position[0] : 0.5;
+    const py = Number.isFinite(position[1]) ? position[1] : 0.5;
+    const pick = style.objectFit === 'cover' ? Math.max : Math.min;
+    const scale = pick(imgBox.width / natural.width, imgBox.height / natural.height);
+    const width = natural.width * scale;
+    const height = natural.height * scale;
+    drawn = { left: imgBox.left + (imgBox.width - width) * px, top: imgBox.top + (imgBox.height - height) * py, width, height };
   }
-  const position = (getComputedStyle(img).objectPosition || '50% 50%').split(/\s+/).map((part) => Number.parseFloat(part) / 100);
-  const px = Number.isFinite(position[0]) ? position[0] : 0.5;
-  const py = Number.isFinite(position[1]) ? position[1] : 0.5;
-  const scale = Math.max(box.width / natural.width, box.height / natural.height);
-  const width = natural.width * scale;
-  const height = natural.height * scale;
-  return { src, frame: { x: ((box.width - width) * px) / box.width, y: ((box.height - height) * py) / box.height, width: width / box.width, height: height / box.height }, radius };
+  return {
+    src,
+    radius,
+    frame: { x: (drawn.left - box.left) / box.width, y: (drawn.top - box.top) / box.height, width: drawn.width / box.width, height: drawn.height / box.height },
+  };
 }
 
 function reducedMotion(): boolean {
@@ -163,10 +171,11 @@ export function useWorldTransition(destination: Destination, routeState: { origi
     const settle = () => {
       root.removeAttribute('data-transition');
       document.querySelectorAll(`.${CLONE_CLASS}`).forEach((node) => node.remove());
+      for (const surface of document.querySelectorAll<HTMLElement>('[data-world-visual], [data-transition-media]')) surface.style.removeProperty('opacity');
       if (toWorld) {
         home?.setAttribute('hidden', '');
         home?.style.removeProperty('opacity');
-        worldEl?.classList.remove('world--fixed');
+        worldEl?.classList.remove('route-world--fixed');
         worldEl?.style.removeProperty('opacity');
         window.scrollTo({ top: 0, behavior: 'instant' });
         setPhase('world');
@@ -177,7 +186,7 @@ export function useWorldTransition(destination: Destination, routeState: { origi
         }
       } else {
         home?.style.removeProperty('opacity');
-        worldEl?.classList.remove('world--fixed');
+        worldEl?.classList.remove('route-world--fixed');
         setPhase('idle');
         setLeaving(null);
         originFocus?.focus({ preventScroll: true });
@@ -187,7 +196,7 @@ export function useWorldTransition(destination: Destination, routeState: { origi
     };
 
     // The world is pinned over the viewport for the whole flight, in both directions.
-    worldEl?.classList.add('world--fixed');
+    worldEl?.classList.add('route-world--fixed');
     if (toWorld) {
       if (worldEl) worldEl.style.opacity = '0';
     } else {
@@ -256,8 +265,13 @@ export function useWorldTransition(destination: Destination, routeState: { origi
             flight,
           ),
         );
-        // The clone covers the hero until it has arrived, then hands over.
+        // The clone is the one picture on screen until it has arrived; only then
+        // does the landing surface show and the clone hand over to it.
         animations.push(clone.animate([{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: timing.total, fill: 'forwards' }));
+        if (target) {
+          target.style.opacity = '0';
+          animations.push(target.animate([{ opacity: 0 }, { opacity: 1 }], { delay: timing.flight[1] - 40, duration: Math.max(80, timing.total - timing.flight[1] + 40), easing: out, fill: 'forwards' }));
+        }
       }
 
       const timer = window.setTimeout(() => {

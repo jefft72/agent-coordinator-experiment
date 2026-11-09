@@ -1,17 +1,23 @@
 /* The transition layer: the world sits fixed over the home while a flight
    runs, and the clone of the selected picture flies above both. The header
    (z 10) stays above everything here; the loader (z 50) above that. */
-.world {
+.route-world {
   position: relative;
   z-index: 2;
   background: var(--field);
   min-height: 100vh;
 }
-.world--fixed {
+.route-world--fixed {
   position: fixed;
   inset: 0;
   overflow: hidden;
   z-index: 5;
+}
+/* The header carries the one persistent Back control on every world, so the
+   worlds' own top Back chips are not shown beside it. */
+.route-world .world-back,
+.route-world .background__back {
+  display: none;
 }
 .flight {
   position: fixed;
@@ -27,6 +33,9 @@
 html[data-transition] .home {
   pointer-events: none;
 }
+html[data-transition] .route-world {
+  pointer-events: none;
+}
 /* The laptop's canvas belongs to the home document: never through a world or an entry. */
 html[data-route='world'] .scene,
 html[data-transition='entering'] .scene {
@@ -39,7 +48,4 @@ html[data-transition] .gallery__stage .panel__inner,
 html[data-transition] .gallery__stage .aperture,
 html[data-transition] .gallery__stage .gallery__seam {
   transition: none !important;
-}
-html[data-transition] .world {
-  pointer-events: none;
 }
