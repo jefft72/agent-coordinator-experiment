@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SceneStatus } from '../loader/useLoadSequence';
 import { webglAvailable } from '../lib/webgl';
 import { motion } from '../scene/motion';
@@ -32,6 +32,9 @@ function sceneParam(name: 'scene'): string | null {
  * lazy scene chunk, which the boundary turns into the same failure path.
  */
 export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProps) {
+  // Whether a live scene is expected at all, probed once, synchronously, so the introduction's layout is decided
+  // in the first render rather than after the canvas mounts or the first frame arrives.
+  const [expected] = useState(() => sceneParam('scene') !== 'fail' && webglAvailable());
   const [wantsWebGL, setWantsWebGL] = useState(false);
   const [active, setActive] = useState(true);
   // A context lost while the scene is hidden (a world is open, or the reader is past the introduction) is not a
@@ -44,13 +47,13 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
       onFail('forced by ?scene=fail');
       return;
     }
-    if (!webglAvailable()) {
+    if (!expected) {
       onFallback();
       return;
     }
     const id = window.requestAnimationFrame(() => setWantsWebGL(true));
     return () => window.cancelAnimationFrame(id);
-  }, [onFail, onFallback]);
+  }, [expected, onFail, onFallback]);
 
   useEffect(() => {
     const onActive = (event: Event) => {
@@ -86,16 +89,17 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
   const showCanvas = wantsWebGL && status !== 'failed';
 
   // The document mirrors the render state, and whether the introduction has its scroll runway. The runway is
-  // reserved as soon as WebGL is expected, so the layout never grows under a reader once the scene arrives; it
-  // collapses to one viewport only without WebGL or after a real failure, when the poster is the entrance.
-  const runway = showCanvas;
-  useEffect(() => {
+  // reserved from the first layout whenever a live scene is expected, pending or ready, so the layout never grows
+  // under a reader once the scene arrives; it collapses to one viewport only without WebGL or after a real
+  // failure, when the poster is the entrance. Layout effects, so the attribute is there before the first paint.
+  const runway = expected && status !== 'failed' && status !== 'fallback';
+  useLayoutEffect(() => {
     document.documentElement.dataset.sceneState = renderState;
     return () => {
       delete document.documentElement.dataset.sceneState;
     };
   }, [renderState]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.introRunway = runway ? 'true' : 'false';
     window.dispatchEvent(new CustomEvent('jt:intro-runway', { detail: runway }));
     return () => {
