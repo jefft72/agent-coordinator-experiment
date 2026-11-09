@@ -8,6 +8,8 @@ import './transition.css';
 export interface PendingChange {
   direction: 'enter' | 'leave';
   from: Rect | null;
+  /** The surface the clone lifts off from; hidden while the clone is the visible picture. */
+  source: HTMLElement | null;
   /** The picture that flies, read from the origin media, and the crop it starts with. */
   picture: Picture;
   /** Where the flight should land on return, and what to focus. */
@@ -132,18 +134,19 @@ export function useWorldTransition(destination: Destination, routeState: { origi
       const fromWorld = isWorld(change.previous);
       if (toWorld === fromWorld) {
         // Home scene to home scene, or world to world: no flight, just show the new document.
-        pending.current = toWorld ? { direction: 'enter', from: null, picture: { src: null, frame: COVER, radius: '0' } } : null;
+        pending.current = toWorld ? { direction: 'enter', from: null, source: null, picture: { src: null, frame: COVER, radius: '0' } } : null;
         return;
       }
       if (toWorld) {
         const origin = originMediaFor(change.state.originKey);
-        pending.current = { direction: 'enter', from: rectOf(origin), picture: pictureOf(origin), originKey: change.state.originKey };
+        pending.current = { direction: 'enter', from: rectOf(origin), source: origin, picture: pictureOf(origin), originKey: change.state.originKey };
       } else {
         const hero = visualOf(document.getElementById(WORLD_ID));
         setLeaving(change.previous);
         pending.current = {
           direction: 'leave',
           from: rectOf(hero),
+          source: hero,
           picture: pictureOf(hero),
           originKey: worldOrigin.current,
           returnScroll: change.state.returnScroll,
@@ -243,15 +246,23 @@ export function useWorldTransition(destination: Destination, routeState: { origi
         clone.appendChild(img);
         const { from, to } = plan.flight;
         const percent = (value: number) => `${value * 100}%`;
-        Object.assign(clone.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`, borderRadius: start.radius });
+        const fieldOf = (element: HTMLElement | null) => {
+          const colour = element ? getComputedStyle(element).backgroundColor : '';
+          return colour && colour !== 'rgba(0, 0, 0, 0)' && colour !== 'transparent' ? colour : '';
+        };
+        const startField = fieldOf(change.source) || fieldOf(target) || 'var(--field)';
+        const endField = fieldOf(target) || startField;
+        Object.assign(clone.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`, borderRadius: start.radius, background: startField });
+        // From lift-off the clone is the one visible copy of the picture.
+        if (change.source) change.source.style.opacity = '0';
         Object.assign(img.style, { left: percent(start.frame.x), top: percent(start.frame.y), width: percent(start.frame.width), height: percent(start.frame.height) });
         document.body.appendChild(clone);
         const flight = { delay: timing.flight[0], duration: timing.flight[1] - timing.flight[0], easing: ease, fill: 'forwards' as const };
         animations.push(
           clone.animate(
             [
-              { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`, borderRadius: start.radius },
-              { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, borderRadius: end.radius },
+              { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`, borderRadius: start.radius, background: startField },
+              { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, borderRadius: end.radius, background: endField },
             ],
             flight,
           ),
