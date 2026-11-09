@@ -130,10 +130,10 @@ html[data-route='world'] .opening__skip {
    section is simply the page. Before that, while the section would otherwise
    be rising into view beneath the pinned stage, it is hidden. Gated on the
    live scene so a failed or static scene never hides the page. */
-html[data-intro-live='true'][data-intro-stage='fall'] #hackathons {
+html[data-intro-live='true'][data-intro-stage='fall'] .intro-destination {
   visibility: hidden;
 }
-html[data-intro-live='true'][data-intro-stage='pane'] #hackathons {
+html[data-intro-live='true'][data-intro-stage='pane'] .intro-destination {
   transform-origin: 0 0;
   transform: translate(var(--pane-x, 0px), var(--pane-y, 0px)) scale(var(--pane-s, 1));
   clip-path: inset(0 0 calc(100% - var(--pane-clip, 100vh)) 0);
