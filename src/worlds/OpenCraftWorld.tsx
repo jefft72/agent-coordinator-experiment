@@ -2,7 +2,7 @@ import type { MouseEventHandler } from 'react';
 import type { Project } from '../content/types';
 import { TaskTrace } from '../chapters/TaskTrace';
 import { AwardTitles, WorldBack, WorldImage, WorldLink } from './WorldFrame';
-import { ordinal, proofLinks, worldTitleId } from './world-model';
+import { worldTitleId } from './world-model';
 import './opencraft-world.css';
 
 export interface OpenCraftWorldProps {
@@ -12,23 +12,26 @@ export interface OpenCraftWorldProps {
 }
 
 /**
- * The OpenCraft world. The demo scene fills the viewport edge to edge; the
- * only thing on it is the Back chip and the caption at its foot. A sharp
- * off-white band carries the project name at the width of the page, then a
- * solid forest band carries the exact award text with its proof. The story
- * below is set on the dark olive field: the summary as one large sentence,
- * the role and stack as flat facts, Jeffrey's three parts as a numbered
- * sequence, the coordination map as a spacious full-width act, and the
- * three outward links as the largest type on the page.
+ * The OpenCraft world. The opening is one authored viewport: the demo scene
+ * as a landscape crop that keeps the hut, the agent and the farm across the
+ * upper part, an off-white band that cuts into the lower edge of the picture
+ * and carries the project name at the width of the page, and a solid forest
+ * strip with the event, the exact Dedalus award and its proof. Everything is
+ * visible at rest. The body is a graphite reading field: the ownership
+ * statement as one large asymmetric block with the role and stack grouped
+ * at its baseline, then the task trace as the principal exhibit, which holds
+ * every contribution sentence behind its real controls, and a short action
+ * area with the source and the demo as the primary actions.
  */
 export function OpenCraftWorld({ project, backHref, onBack }: OpenCraftWorldProps) {
   const evidence = project.evidence[0];
-  const links = proofLinks(project);
   const titleId = worldTitleId(project.id);
+  const proofHref = project.award?.proof.href;
+  const actions = project.links.filter((link) => link.href !== proofHref);
 
   return (
     <article className="world oc" data-testid={`world-${project.id}`} data-world={project.id} aria-labelledby={titleId}>
-      <header className="oc__hero">
+      <header className="oc__opening">
         <WorldBack id={project.id} href={backHref} onClick={onBack} />
         {evidence ? (
           <div className="oc__media" data-world-visual="">
@@ -48,54 +51,39 @@ export function OpenCraftWorld({ project, backHref, onBack }: OpenCraftWorldProp
         ) : null}
       </header>
 
-      <section className="oc__story" aria-label="What Jeffrey built">
-        <div className="oc__story-grid">
-          <p className="world__summary oc__summary">{project.summary}</p>
-          <dl className="oc__facts">
-            <div className="oc__fact">
-              <dt className="label world__kicker">Role</dt>
-              <dd>{project.role}</dd>
+      <section className="oc__ownership" aria-label="What Jeffrey built">
+        <p className="oc__statement">{project.summary}</p>
+        <dl className="oc__meta">
+          <div className="oc__meta-item">
+            <dt className="label oc__meta-term">Role</dt>
+            <dd>{project.role}</dd>
+          </div>
+          {project.figures.map((figure) => (
+            <div className="oc__meta-item" key={figure}>
+              <dt className="label oc__meta-term">Stack</dt>
+              <dd>{figure}</dd>
             </div>
-            {project.figures.map((figure) => (
-              <div className="oc__fact" key={figure}>
-                <dt className="label world__kicker">Stack</dt>
-                <dd>{figure}</dd>
-              </div>
-            ))}
-          </dl>
-          <ol className="oc__parts" data-testid={`world-contributions-${project.id}`}>
-            {project.contributions.map((contribution, index) => (
-              <li className="oc__part" key={contribution.id}>
-                <span className="oc__part-index">{ordinal(index)}</span>
-                <h2 className="oc__part-label">{contribution.label}</h2>
-                <div className="world__body oc__part-body">
-                  {contribution.body.map((sentence) => (
-                    <p key={sentence}>{sentence}</p>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
+          ))}
+        </dl>
       </section>
 
       {project.flow ? (
-        <section className="oc__trace" aria-label={project.flow.title}>
-          <div className="oc__trace-inner">
+        <section className="oc__exhibit" aria-label={project.flow.title}>
+          <div className="oc__exhibit-inner">
             <TaskTrace project={project} />
           </div>
         </section>
       ) : null}
 
-      <nav className="oc__proof" aria-label={`${project.name} links`}>
-        <p className="label oc__proof-kicker">See it</p>
-        <ul className="oc__proof-list">
-          {links.map((link) => (
+      <nav className="oc__actions" aria-label={`${project.name} links`}>
+        <ul className="oc__action-list">
+          {actions.map((link) => (
             <li key={link.href}>
-              <WorldLink className="oc__proof-link" link={link} />
+              <WorldLink className="oc__action" link={link} />
             </li>
           ))}
         </ul>
+        {project.award ? <WorldLink className="oc__action-proof" link={project.award.proof} /> : null}
       </nav>
     </article>
   );
