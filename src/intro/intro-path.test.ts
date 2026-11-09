@@ -9,7 +9,11 @@ import {
   OPEN_START,
   PANE_START,
   PHONE_PROFILE,
+  RELEASE_END,
   evaluateIntro,
+  fovBoost,
+  streakIntensity,
+  travelSpeed,
   paneFill,
   posterFrame,
   hingeOffsets,
@@ -60,7 +64,7 @@ describe('the stages', () => {
     expect(stageFor(0.999)).toBe('pane');
     expect(stageFor(1)).toBe('done');
     expect(INTRO_HEIGHTS).toBeGreaterThanOrEqual(2);
-    expect(INTRO_HEIGHTS).toBeLessThanOrEqual(2.5);
+    expect(INTRO_HEIGHTS).toBeLessThanOrEqual(3.2);
   });
 });
 
@@ -149,12 +153,14 @@ describe('the fall', () => {
       maxCameraStep = Math.max(maxCameraStep, frame.camera.position.distanceTo(previous.camera.position));
       previous = frame;
     }
-    expect(previous.laptop.position.y).toBeCloseTo(-FALL_DEPTH, 9);
+    expect(previous.laptop.position.y).toBeLessThan(-FALL_DEPTH);
     expect(previous.camera.position.y).toBeLessThan(-FALL_DEPTH + 10);
-    // No jump larger than a couple of units per half a percent of scroll.
-    expect(maxCameraStep).toBeLessThan(2.5);
+    // No jump larger than the fastest authored interval allows per half a percent of scroll.
+    expect(maxCameraStep).toBeLessThan(9);
     const mid = evaluateIntro(0.4, DESKTOP);
     expect(mid.camera.position.y, 'the camera follows from above').toBeGreaterThan(mid.laptop.position.y + 3);
+    // Release: the machine visibly recedes before the acceleration.
+    expect(evaluateIntro(RELEASE_END, DESKTOP).camera.position.distanceTo(evaluateIntro(RELEASE_END, DESKTOP).laptop.position)).toBeGreaterThan(evaluateIntro(0, DESKTOP).camera.position.distanceTo(evaluateIntro(0, DESKTOP).laptop.position) * 1.3);
   });
 
   it('never brings the camera inside the machine or the near plane', () => {
@@ -202,8 +208,8 @@ describe('the pane opening', () => {
     }
   });
 
-  it('projects the pane at 0.7, 0.85 and 0.99 exactly where the fill function says, centred', () => {
-    for (const p of [0.7, 0.85, 0.99]) {
+  it('projects the pane at its start, 0.9 and 0.99 exactly where the fill function says, centred', () => {
+    for (const p of [PANE_START, 0.9, 0.99]) {
       const frame = evaluateIntro(p, DESKTOP);
       const pane = frame.pane!;
       expect(pane.width).toBeCloseTo(paneFill(p, DESKTOP_PROFILE), 2);
@@ -238,9 +244,33 @@ describe('the poster', () => {
         expect(polygon.shade).toBeGreaterThanOrEqual(0);
         expect(polygon.shade).toBeLessThanOrEqual(1);
       }
-      // Some members are near enough to read as foreground, some far enough to fade.
-      expect(poster.structure[0].depth).toBeGreaterThan(30);
-      expect(poster.structure[poster.structure.length - 1].depth).toBeLessThan(12);
+      // Open space at rest: the nearest silhouettes stay well off the machine, the farthest dissolve into the fog.
+      expect(poster.structure[0].depth).toBeGreaterThan(60);
+      expect(poster.structure[poster.structure.length - 1].depth).toBeGreaterThan(5);
+      expect(poster.structure[poster.structure.length - 1].depth).toBeLessThan(80);
     }
+  });
+});
+
+describe('the acceleration', () => {
+  it('peaks mid-fall, is silent at rest and at the screen, and widens then settles the field of view', () => {
+    expect(travelSpeed(0)).toBe(0);
+    expect(travelSpeed(1)).toBeLessThan(0.05);
+    let peakAt = 0, peak = 0;
+    for (let p = 0; p <= 1; p += 0.01) {
+      const v = travelSpeed(p);
+      if (v > peak) { peak = v; peakAt = p; }
+    }
+    expect(peak).toBeGreaterThan(0.99);
+    expect(peakAt).toBeGreaterThan(0.3);
+    expect(peakAt).toBeLessThan(0.6);
+    expect(streakIntensity(0)).toBe(0);
+    expect(streakIntensity(peakAt)).toBe(1);
+    expect(streakIntensity(PANE_START)).toBe(0);
+    expect(fovBoost(0)).toBe(0);
+    expect(fovBoost(0.45)).toBeCloseTo(8, 6);
+    expect(fovBoost(0.7)).toBe(0);
+    expect(evaluateIntro(PANE_START, DESKTOP).camera.fov).toBe(DESKTOP_PROFILE.fov);
+    expect(evaluateIntro(0.45, DESKTOP).camera.fov).toBeGreaterThan(DESKTOP_PROFILE.fov + 7);
   });
 });

@@ -12,7 +12,7 @@
  */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { BODY, clampPitch, type Bounds, type CameraFrame, type Viewport } from '../scene/laptop';
-import { FALL_DEPTH, buildMembers, type Member } from './shaft';
+import { FALL_DEPTH, FOG_DENSITY, LANDING, buildMembers, type Member } from './structure';
 
 export { FALL_DEPTH };
 import { editorPaneRect } from '../scene/terminalTexture';
@@ -20,15 +20,21 @@ import { editorPaneRect } from '../scene/terminalTexture';
 const DEG = Math.PI / 180;
 
 /** Native scroll allotted to the introduction, in viewport heights. The section is this tall; progress is scroll / height. */
-export const INTRO_HEIGHTS = 2.4;
+export const INTRO_HEIGHTS = 3;
 
-/** The chapter boundaries in progress. */
+/**
+ * The chapter boundaries in progress. Suspension and release to RELEASE_END,
+ * acceleration and the dimensional reveal to the hinge, then arrival: the
+ * hinge opens, the camera squares to the terminal, and the pane fills the
+ * viewport.
+ */
 export const FALL_START = 0.02;
-export const OPEN_START = 0.22;
-export const OPEN_END = 0.58;
-export const SQUARE_START = 0.55;
-export const SQUARE_END = 0.7;
-export const PANE_START = 0.7;
+export const RELEASE_END = 0.24;
+export const OPEN_START = 0.58;
+export const OPEN_END = 0.74;
+export const SQUARE_START = 0.72;
+export const SQUARE_END = 0.84;
+export const PANE_START = 0.84;
 /** The near plane the scene camera uses; the final approach stops well outside it. */
 export const NEAR = 0.05;
 
@@ -145,49 +151,91 @@ export function spline(keys: readonly Key[], p: number, out: number[] = []): num
 
 // --- the authored keys -------------------------------------------------------------
 
-/** Where the laptop is in the shaft: it hangs at rest, falls hard through the middle of the introduction, and settles FALL_DEPTH units down. */
+/**
+ * Where the laptop is: it hangs at rest, recedes a little as the reader
+ * releases it, falls hard through the structure, settles at the landing as
+ * the hinge opens, and keeps drifting slowly down through the arrival field
+ * while the camera closes on the screen, so the structure never stops
+ * moving in depth.
+ */
 export const LAPTOP_POSITION: Key[] = [
   { p: 0, v: [0, 0, 0] },
-  { p: OPEN_START, v: [0, 0, 0] },
-  { p: 0.36, v: [0.6, -16, 0.3] },
-  { p: 0.5, v: [0.4, -50, 0.2] },
-  { p: 0.62, v: [0.1, -66, 0] },
-  { p: SQUARE_END, v: [0, -FALL_DEPTH, 0] },
-  { p: 1, v: [0, -FALL_DEPTH, 0] },
+  { p: FALL_START, v: [0, 0, 0] },
+  { p: RELEASE_END, v: [0.4, -14, 0.2] },
+  { p: 0.34, v: [0.9, -48, 0.5] },
+  { p: 0.46, v: [0.6, -140, 0.3] },
+  { p: 0.56, v: [0.3, -205, 0.1] },
+  { p: 0.66, v: [0.1, -236, 0] },
+  { p: 0.78, v: [0, LANDING + 2, 0] },
+  { p: SQUARE_END, v: [0, LANDING, 0] },
+  { p: 1, v: [0, LANDING - 12, 0] },
 ];
 
-/** The laptop's own turn, degrees (pitch about x, yaw about y, roll about z): oblique at rest, turning to face the camera and tipping its deck toward it as it falls. */
+/** The laptop's own turn, degrees (pitch about x, yaw about y, roll about z): oblique at rest, rolling a little away on release, turning to face the camera and tipping its deck toward it through the fall. */
 export const LAPTOP_ROTATION: Key[] = [
   { p: 0, v: [0, -32, 6] },
-  { p: OPEN_START, v: [3, -26, 5] },
-  { p: 0.4, v: [20, -12, -5] },
-  { p: 0.55, v: [19, -3, -1] },
+  { p: FALL_START, v: [0, -32, 6] },
+  { p: RELEASE_END, v: [8, -22, 11] },
+  { p: 0.4, v: [26, -8, -6] },
+  { p: 0.56, v: [22, -2, 0] },
+  { p: 0.7, v: [16, 0, 0] },
   { p: SQUARE_END, v: [14, 0, 0] },
   { p: 1, v: [14, 0, 0] },
 ];
 
-/** The camera's offset from the laptop, world axes, before the final squaring: above and in front, climbing higher as the laptop falls ahead. */
+/** The camera's offset from the laptop, world axes, before the final squaring: above and in front, climbing higher as the laptop falls ahead, then settling in. */
 export const CAMERA_OFFSET: Key[] = [
-  { p: OPEN_START, v: [0, 0, 0] }, // replaced by the orbit below; present so the spline starts where the orbit ends
-  { p: 0.36, v: [1.8, 7.5, 4.2] },
-  { p: 0.5, v: [0.6, 7, 5.4] },
-  { p: 0.62, v: [0.2, 4.6, 5.6] },
+  { p: RELEASE_END, v: [0, 0, 0] }, // replaced by the orbit below; present so the spline starts where the release ends
+  { p: 0.34, v: [2.6, 11, 6.2] },
+  { p: 0.46, v: [1.2, 13.5, 7.4] },
+  { p: 0.56, v: [0.5, 9.5, 7] },
+  { p: 0.66, v: [0.2, 5.6, 6.2] },
   { p: SQUARE_END, v: [0, 3.4, 5.2] },
 ];
 
-/** The camera's roll about its own axis, degrees. */
+/** The camera's roll about its own axis, degrees: restrained, and back to level before the screen. */
 export const CAMERA_ROLL: Key[] = [
   { p: 0, v: [0] },
-  { p: OPEN_START, v: [0] },
-  { p: 0.34, v: [-5] },
-  { p: 0.5, v: [3] },
+  { p: RELEASE_END, v: [0] },
+  { p: 0.38, v: [-6] },
+  { p: 0.52, v: [4] },
+  { p: 0.66, v: [0] },
   { p: SQUARE_END, v: [0] },
 ];
 
+/** A modest widening of the field of view through the acceleration, settled again before the screen approach. */
+export const FOV_WIDEN = 8;
+export function fovBoost(progress: number): number {
+  return FOV_WIDEN * smoothstep(0.26, 0.42, progress) * (1 - smoothstep(0.52, 0.66, progress));
+}
+
+const SPEED_STEP = 0.002;
+const speedScratch: number[] = [];
+function fallRate(progress: number): number {
+  const before = spline(LAPTOP_POSITION, Math.max(0, progress - SPEED_STEP), speedScratch)[1];
+  const after = spline(LAPTOP_POSITION, Math.min(1, progress + SPEED_STEP), speedScratch)[1];
+  return Math.abs(after - before) / (2 * SPEED_STEP);
+}
+const MAX_FALL_RATE = (() => {
+  let max = 0;
+  for (let p = 0; p <= 1; p += 0.001) max = Math.max(max, fallRate(p));
+  return max;
+})();
+
+/** The authored speed of the fall, 0 at rest to 1 at the fastest interval, from the position keys themselves. */
+export function travelSpeed(progress: number): number {
+  return MAX_FALL_RATE > 0 ? fallRate(progress) / MAX_FALL_RATE : 0;
+}
+
+/** How visible the travel streaks are: only across the fast interval, never at rest or at the screen. */
+export function streakIntensity(progress: number): number {
+  return smoothstep(0.35, 0.8, travelSpeed(progress));
+}
+
 /** How far the editor pane fills the viewport width from the squaring to the crossing. */
 export function paneFill(progress: number, profile: IntroProfile): number {
-  const approach = smoothstep(PANE_START, 0.9, progress);
-  const cross = smoothstep(0.88, 1, progress);
+  const approach = smoothstep(PANE_START, 0.94, progress);
+  const cross = smoothstep(0.93, 1, progress);
   const mid = 0.72;
   return profile.paneArrival + (mid - profile.paneArrival) * approach + (1 - mid) * cross;
 }
@@ -232,6 +280,9 @@ export interface PaneRect {
 export interface IntroFrame {
   progress: number;
   stage: IntroStage;
+  /** The authored fall speed, 0 to 1, and the streak visibility derived from it. */
+  speed: number;
+  streaks: number;
   camera: { position: Vector3; quaternion: Quaternion; fov: number };
   laptop: { position: Vector3; rotation: Euler; openAngle: number; hinge: { y: number; z: number } };
   /** The editor pane's opening onto the page in viewport fractions, once the camera is square to it; null before. */
@@ -242,6 +293,8 @@ export function freshFrame(): IntroFrame {
   return {
     progress: 0,
     stage: 'rest',
+    speed: 0,
+    streaks: 0,
     camera: { position: new Vector3(), quaternion: new Quaternion(), fov: DESKTOP_PROFILE.fov },
     laptop: { position: new Vector3(), rotation: new Euler(), openAngle: 0, hinge: hingeOffsets(0) },
     pane: null,
@@ -382,14 +435,18 @@ function hingeMatrix(frame: IntroFrame, out: Matrix4): Matrix4 {
 /**
  * The frame for a progress: camera, laptop, and the pane opening.
  *
- * 0 to 0.22: the closed machine hangs in the shaft; the camera orbits from its
- * oblique rest view toward the front, revealing the chassis thickness and the
- * structure behind. The reader's own drag turn is honoured here and fades.
- * 0.22 to 0.7: the laptop falls ahead of the camera, which follows from above
- * and in front; the hinge opens between 0.22 and 0.58; from 0.55 the camera
- * blends to a position square to the editor pane and settles by 0.7.
- * 0.7 to 1: the camera closes on the pane along its normal until the pane
- * fills the viewport exactly, where the page takes over.
+ * 0 to 0.24: suspension and release. The closed machine hangs in open space;
+ * the camera orbits from its oblique rest view toward the front while the
+ * machine rolls a little away and recedes, the camera following at a lag.
+ * The reader's own drag turn is honoured here and fades.
+ * 0.24 to 0.72: acceleration and the dimensional reveal. The laptop falls
+ * hard ahead of the camera through the structural families; the field of
+ * view widens a little and settles; the hinge opens from 0.58.
+ * 0.72 to 0.84: the camera blends to a position square to the editor pane
+ * and settles, with the open machine readable in front of the arrival field.
+ * 0.84 to 1: the camera closes on the pane along its normal until the pane
+ * fills the viewport exactly, where the page takes over; the machine keeps
+ * drifting down so the structure continues to move in depth.
  */
 export function evaluateIntro(progress: number, viewport: Viewport, input: IntroInput = {}, out: IntroFrame = freshFrame()): IntroFrame {
   const p = clamp01(progress);
@@ -398,7 +455,9 @@ export function evaluateIntro(progress: number, viewport: Viewport, input: Intro
   const reveal = clamp01(input.reveal ?? 1);
   out.progress = p;
   out.stage = stageFor(p);
-  out.camera.fov = profile.fov;
+  out.speed = travelSpeed(p);
+  out.streaks = streakIntensity(p);
+  out.camera.fov = profile.fov + fovBoost(p);
 
   // Laptop.
   const pos = spline(LAPTOP_POSITION, p, scratch.v);
@@ -406,21 +465,21 @@ export function evaluateIntro(progress: number, viewport: Viewport, input: Intro
   const rot = spline(LAPTOP_ROTATION, p, scratch.v);
   // The reader's drag is unbounded at rest; as the fall begins it hands off through the equivalent
   // orientation, so a two-turn drag unwinds by at most half a turn along the shortest rotation.
-  const hold = 1 - smoothstep(0, OPEN_START, p);
+  const hold = 1 - smoothstep(0, RELEASE_END, p);
   out.laptop.rotation.set((rot[0] + clampPitch(input.pitch ?? 0) * hold) * DEG, (rot[1] + wrapDegrees(input.yaw ?? 0) * hold) * DEG, rot[2] * DEG);
   out.laptop.openAngle = openAngleFor(p);
   out.laptop.hinge = hingeOffsets(out.laptop.openAngle);
 
-  // The following camera: the orbit, then the authored offsets.
+  // The following camera: the orbit and release (the camera follows at a lag, so the machine visibly recedes), then the authored offsets.
   const distance = restDistance(viewport, profile) * (1 + 0.14 * (1 - reveal));
-  const orbit = smoothstep(0, OPEN_START, p);
+  const orbit = smoothstep(0, RELEASE_END, p);
   const azimuth = profile.restAzimuth + (profile.orbitAzimuth - profile.restAzimuth) * orbit;
   const elevation = profile.restElevation + (profile.orbitElevation - profile.restElevation) * orbit;
-  const orbitOffset = direction(azimuth, elevation, scratch.dir).multiplyScalar(distance * (1 + 0.12 * orbit));
+  const orbitOffset = direction(azimuth, elevation, scratch.dir).multiplyScalar(distance * (1 + 0.6 * orbit));
   CAMERA_OFFSET[0].v[0] = orbitOffset.x;
   CAMERA_OFFSET[0].v[1] = orbitOffset.y;
   CAMERA_OFFSET[0].v[2] = orbitOffset.z;
-  const offset = p <= OPEN_START ? [orbitOffset.x, orbitOffset.y, orbitOffset.z] : spline(CAMERA_OFFSET, p, scratch.v);
+  const offset = p <= RELEASE_END ? [orbitOffset.x, orbitOffset.y, orbitOffset.z] : spline(CAMERA_OFFSET, p, scratch.v);
   const followPosition = scratch.followPosition.set(out.laptop.position.x + offset[0], out.laptop.position.y + offset[1], out.laptop.position.z + offset[2]);
   // At rest the camera aims a little under the machine so it sits above the viewport's centre, clear of the name.
   const followTarget = scratch.target.copy(out.laptop.position);
@@ -439,7 +498,7 @@ export function evaluateIntro(progress: number, viewport: Viewport, input: Intro
   const normal = scratch.normal.set(0, 0, 1).transformDirection(lidToWorld);
   const lidUp = scratch.lidUp.set(0, 1, 0).transformDirection(lidToWorld);
   const fill = paneFill(p, profile);
-  const squareDistance = pane.width / (2 * Math.tan((profile.fov * DEG) / 2) * aspect * fill);
+  const squareDistance = pane.width / (2 * Math.tan((out.camera.fov * DEG) / 2) * aspect * fill);
   const squarePosition = scratch.squarePosition.copy(centre).addScaledVector(normal, squareDistance);
   const squareQuaternion = orient(squarePosition, centre, lidUp, 0, scratch.q);
 
@@ -452,7 +511,7 @@ export function evaluateIntro(progress: number, viewport: Viewport, input: Intro
       out.pane = { left: 0, top: 0, width: 1, height: 1 };
     } else {
       const view = scratch.view.compose(out.camera.position, out.camera.quaternion, scratch.one).invert();
-      const proj = projection(profile.fov, aspect, scratch.proj);
+      const proj = projection(out.camera.fov, aspect, scratch.proj);
       let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
       for (const c of pane.corners) {
         const s = scratch.p.copy(c).applyMatrix4(lidToWorld).applyMatrix4(view).applyMatrix4(proj);
@@ -561,13 +620,12 @@ export function posterFrame(viewport: Viewport, input: IntroInput = {}): PosterF
   const structure: PosterPolygon[] = [];
   const world = new Matrix4();
   const q = new Quaternion();
-  const roll = new Quaternion();
+  const euler = new Euler();
   const corner = new Vector3();
   const normal = new Vector3();
   const cameraSpace: Vector3[] = BOX_CORNERS.map(() => new Vector3());
   for (const member of POSTER_MEMBERS) {
-    q.setFromAxisAngle(new Vector3(0, 1, 0), member.rotationY ?? 0);
-    if (member.roll) q.multiply(roll.setFromAxisAngle(new Vector3(0, 0, 1), member.roll));
+    q.setFromEuler(euler.set(member.rotation[0], member.rotation[1], member.rotation[2]));
     world.compose(new Vector3(...member.position), q, new Vector3(...member.size));
     // Camera space for every corner; a member with any corner at or behind the near plane is left out.
     let behind = false;
@@ -577,7 +635,7 @@ export function posterFrame(viewport: Viewport, input: IntroInput = {}): PosterF
       if (cameraSpace[i].z > -NEAR * 4) behind = true;
       nearest = Math.min(nearest, -cameraSpace[i].z);
     });
-    if (behind || nearest > 90) continue;
+    if (behind || nearest > 160) continue;
     for (const face of BOX_FACES) {
       normal.set(face.normal[0], face.normal[1], face.normal[2]).transformDirection(world);
       // Back-face: the face's centre to the camera against its normal.
@@ -588,7 +646,7 @@ export function posterFrame(viewport: Viewport, input: IntroInput = {}): PosterF
       if (normal.dot(toCamera) >= 0) continue;
       const depth = -corner.z;
       const lit = Math.max(0, normal.dot(POSTER_KEY));
-      const fog = Math.exp(-0.016 * depth);
+      const fog = Math.exp(-FOG_DENSITY * depth);
       const finish = member.finish ? 0.5 : 0.09;
       const shade = Math.min(1, (finish + lit * (member.finish ? 0.42 : 0.22)) * fog);
       const points = face.corners.map((i) => {
