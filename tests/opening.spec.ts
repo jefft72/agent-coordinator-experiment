@@ -6,19 +6,21 @@ import { TERMINAL_INTERVAL_MS } from '../src/scene/terminalSpec';
 import {
   SETTLED_LOAD_STATES,
   SETTLED_RENDER_STATES,
-  article,
   collectConsoleErrors,
   documentScrollWidth,
-  expectAtLeastOne,
   expectCleanLog,
   expectInViewport,
   focusedHref,
+  galleryAward,
+  galleryEnter,
+  galleryPanel,
   gotoAndSettle,
   htmlRoot,
   measureDurations,
   openingHeight,
   requireBox,
   scene,
+  scrollIntoView,
   scrollThroughPage,
   scrollTo,
   shiftTabUntilHref,
@@ -47,32 +49,34 @@ test.describe('opening', () => {
       await expect(link).toHaveText(item.label);
     }
 
-    // The first resting viewport belongs to the name: nothing of Hackathons shows until the reader scrolls.
+    // The first resting viewport belongs to the name: nothing of the gallery shows until the reader scrolls.
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
     const rest = await page.evaluate(() => ({
       scrollY: window.scrollY,
       openingBottom: document.getElementById('opening')!.getBoundingClientRect().bottom,
-      chapterTop: document.getElementById('hackathons')!.getBoundingClientRect().top,
-      labelTop: document.querySelector('[data-testid="chapter-label-hackathons"]')!.getBoundingClientRect().top,
+      galleryTop: document.getElementById('hackathons')!.getBoundingClientRect().top,
+      headingTop: document.getElementById('hackathons-heading')!.getBoundingClientRect().top,
       nameBottom: document.getElementById('name')!.getBoundingClientRect().bottom,
     }));
     expect(rest.scrollY).toBe(0);
     expect(rest.openingBottom, 'the opening reaches the bottom of the viewport').toBeGreaterThanOrEqual(viewport.height);
-    expect(rest.chapterTop, 'Hackathons starts below the first viewport').toBeGreaterThanOrEqual(viewport.height);
-    expect(rest.labelTop, 'the Hackathons label is below the first viewport').toBeGreaterThanOrEqual(viewport.height);
+    expect(rest.galleryTop, 'the gallery starts below the first viewport').toBeGreaterThanOrEqual(viewport.height);
+    expect(rest.headingTop, 'the Hackathons heading is below the first viewport').toBeGreaterThanOrEqual(viewport.height);
     expect(rest.nameBottom, 'the name sits inside the first screen').toBeLessThanOrEqual(viewport.height);
 
+    // The two wins carry their exact awards and proof in the gallery itself.
     expect(hackathonProjects).toHaveLength(2);
     for (const project of hackathonProjects) {
-      const spread = article(page, project.id);
       const award = project.award;
       expect(award, `${project.id} should carry an award`).toBeDefined();
       if (!award) continue;
-      await expect(spread).toContainText(award.event);
-      for (const { title } of award.titles) {
-        await expect(spread).toContainText(title);
+      const block = galleryAward(page, project.id);
+      await expect(block).toContainText(award.event);
+      for (const { outcome, title } of award.titles) {
+        await expect(block).toContainText(outcome);
+        await expect(block).toContainText(title);
       }
-      await expectAtLeastOne(spread.locator(`a[href="${award.proof.href}"]`), `${project.id} proof link ${award.proof.href}`);
+      await expect(block.locator(`a[href="${award.proof.href}"]`), `${project.id} proof link ${award.proof.href}`).toHaveCount(1);
     }
   });
 
@@ -486,98 +490,75 @@ test.describe('opening', () => {
     await scrollTo(page, (await openingHeight(page)) + 600);
     await page.waitForTimeout(300);
     expect(await page.locator('section#opening').evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
-    // No arrival or takeover is ever written, and every arriving element sits in place at full opacity.
+    // Every scene, its heading and every entry control sits in place at full opacity with nothing transformed away.
     const motion = await page.evaluate(() => {
-      const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-takeover], .arrive, .plane, .recedes, .spread__head, .spread__media'));
+      const nodes = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '#hackathons, #experience, #ventures, #about, #hackathons h2, #ventures h2, [data-origin-focus], [data-transition-media]',
+        ),
+      );
       return nodes
         .map((el) => ({
-          tag: `${el.tagName.toLowerCase()}.${el.className.toString().split(' ')[0]}`,
-          reveal: el.style.getPropertyValue('--reveal'),
-          takeover: el.style.getPropertyValue('--takeover'),
-          state: el.dataset.revealState ?? '',
+          tag: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${el.className.toString().split(' ')[0]}`,
           transform: getComputedStyle(el).transform,
           opacity: getComputedStyle(el).opacity,
-          clip: getComputedStyle(el).clipPath,
+          visibility: getComputedStyle(el).visibility,
         }))
-        .filter((item) => item.reveal || item.takeover || item.state || !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(item.transform) || item.opacity !== '1' || item.clip !== 'none');
+        .filter((item) => !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(item.transform) || item.opacity !== '1' || item.visibility !== 'visible');
     });
     expect(motion).toEqual([]);
   });
 
-  test('desktop: the choreography follows a live change of the reduced-motion preference in both directions', async ({ page }, testInfo) => {
+  test('desktop: the opening handoff follows a live change of the reduced-motion preference in both directions', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await gotoAndSettle(page, '/?intro=skip&webgl=off');
-    const placeExperience = async () => {
-      await page.evaluate(() => {
-        const top = document.getElementById('experience')!.getBoundingClientRect().top + window.scrollY;
-        window.scrollTo({ top: top - 700, behavior: 'instant' });
-      });
-      await page.waitForTimeout(200);
-    };
-    // The heading's own box is never transformed; the threshold moves its ink and cuts its aperture.
-    const read = () =>
-      page.evaluate(() => ({
-        takeover: document.getElementById('experience')!.style.getPropertyValue('--takeover'),
-        threshold: document.getElementById('experience')!.style.getPropertyValue('--threshold'),
-        title: getComputedStyle(document.getElementById('experience-heading')!).transform,
-        ink: getComputedStyle(document.querySelector('#experience-heading .chapter__title-ink')!).transform,
-        aperture: getComputedStyle(document.getElementById('experience-heading')!).clipPath,
-        written: document.querySelectorAll('[data-reveal][style*="--reveal"]').length,
+    const end = await openingHeight(page);
+    // Mid-handoff: the letters only fold and the opening only pins when motion is allowed.
+    const read = async () => {
+      await scrollTo(page, Math.round(end * 0.7));
+      await page.waitForTimeout(250);
+      return page.evaluate(() => ({
+        fold: Number(document.documentElement.style.getPropertyValue('--fold')),
+        handoff: Number(document.documentElement.style.getPropertyValue('--handoff')),
         openingPosition: getComputedStyle(document.getElementById('opening')!).position,
+        nameTransform: getComputedStyle(document.getElementById('name')!).transform,
       }));
-    const flat = /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/;
-    await placeExperience();
+    };
     let state = await read();
-    expect(state.takeover).toBe('');
-    expect(state.threshold).toBe('');
-    expect(state.written).toBe(0);
-    expect(state.title).toMatch(flat);
-    expect(state.ink).toMatch(flat);
-    expect(state.aperture).toBe('none');
+    expect(state.handoff).toBeGreaterThan(0.6);
+    expect(state.fold, 'no fold under reduced motion').toBe(0);
     expect(state.openingPosition).not.toBe('sticky');
+    expect(state.nameTransform).toBe('none');
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await placeExperience();
+    await scrollTo(page, 0);
     state = await read();
-    expect(Number(state.takeover)).toBeGreaterThan(0);
-    expect(Number(state.takeover)).toBeLessThan(1);
-    expect(state.threshold).not.toBe('');
-    expect(state.written).toBeGreaterThan(0);
-    expect(state.title).toMatch(flat);
-    expect(state.ink).not.toMatch(flat);
-    expect(state.aperture).toMatch(/^inset\(/);
+    expect(state.fold, 'the letters fold once motion is allowed').toBeGreaterThan(0);
     expect(state.openingPosition).toBe('sticky');
+    expect(state.nameTransform).not.toBe('none');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.waitForTimeout(200);
+    await scrollTo(page, 0);
     state = await read();
-    expect(state.takeover).toBe('');
-    expect(state.threshold).toBe('');
-    expect(state.written).toBe(0);
-    expect(state.title).toMatch(flat);
-    expect(state.ink).toMatch(flat);
-    expect(state.aperture).toBe('none');
+    expect(state.fold).toBe(0);
     expect(state.openingPosition).not.toBe('sticky');
+    expect(state.nameTransform).toBe('none');
   });
 
-  test('desktop: tablet widths keep the employer headings on two lines inside the rail', async ({ page }, testInfo) => {
+  test('desktop: tablet widths keep both employer names inside the viewport with their entry controls', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
     await page.setViewportSize({ width: 820, height: 1100 });
     await gotoAndSettle(page, '/?intro=skip');
-    await page.locator('#experience').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-    await page.waitForTimeout(400);
-    const headings = await page.locator('section#experience h3.project__title').evaluateAll((nodes) =>
-      nodes.map((el) => {
-        const r = el.getBoundingClientRect();
-        const rail = el.parentElement!.getBoundingClientRect();
-        return { text: el.textContent, height: r.height, lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight), right: r.right, railRight: rail.right };
-      }),
-    );
-    expect(headings.length).toBe(2);
-    for (const heading of headings) {
-      expect(heading.height, `"${heading.text}" should wrap to at most two lines`).toBeLessThanOrEqual(heading.lineHeight * 2 + 2);
-      expect(heading.right, `"${heading.text}" overflows its rail`).toBeLessThanOrEqual(heading.railRight + 1);
+    for (const id of ['judi', 'rtx'] as const) {
+      const employer = page.getByTestId(`experience-${id}`);
+      await scrollIntoView(employer);
+      const name = await requireBox(employer.locator('[data-transition-media]'));
+      expect(name.x, `${id} name starts inside the viewport`).toBeGreaterThanOrEqual(0);
+      expect(name.x + name.width, `${id} name ends inside the viewport`).toBeLessThanOrEqual(820 + 1);
+      expect(name.width, `${id} name is the scene's material`).toBeGreaterThan(200);
+      await expect(page.getByTestId(`experience-enter-${id}`)).toBeVisible();
+      await expect(page.getByTestId(`experience-nav-${id}`).locator('a')).toHaveCount(2);
     }
     expect(await documentScrollWidth(page)).toBeLessThanOrEqual(820);
   });
@@ -684,7 +665,7 @@ test.describe('opening', () => {
     expect(rest.identityBottom, 'the lines stay above the name').toBeLessThan(rest.nameTop);
   });
 
-  test('mobile: the name fits, Hackathons follows it, and both awards read in sequence', async ({ page }, testInfo) => {
+  test('mobile: the name fits, Hackathons follows it, and both awards read in sequence under the picture', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'mobile');
     await gotoAndSettle(page, '/?intro=skip');
 
@@ -696,9 +677,9 @@ test.describe('opening', () => {
     const headingBox = await requireBox(page.locator('h2#hackathons-heading'));
     expect(headingBox.y, 'the Hackathons heading should sit below the name').toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
 
-    const spread = article(page, 'animalabs');
-    await spread.scrollIntoViewIfNeeded();
-    await expect(spread).toBeVisible();
+    const panel = galleryPanel(page, 'animalabs');
+    await scrollIntoView(panel);
+    await expect(panel).toBeVisible();
 
     const award = hackathonProjects.find((project) => project.id === 'animalabs')?.award;
     expect(award).toBeDefined();
@@ -707,17 +688,20 @@ test.describe('opening', () => {
 
     let previousTop = Number.NEGATIVE_INFINITY;
     for (const { title } of award.titles) {
-      const titleNode = spread.getByText(title).first();
+      const titleNode = galleryAward(page, 'animalabs').getByText(title).first();
       await titleNode.scrollIntoViewIfNeeded();
       await expect(titleNode, `award title "${title}"`).toBeVisible();
       const box = await requireBox(titleNode);
       expect(box.y, `"${title}" should follow the previous award`).toBeGreaterThanOrEqual(previousTop);
       previousTop = box.y;
     }
-    // Single column: the media follows the award and the controls follow the media.
-    const media = await requireBox(spread.locator('img').first());
-    const controls = await requireBox(spread.locator('[role="tablist"]'));
-    expect(media.y).toBeGreaterThan(previousTop);
-    expect(controls.y).toBeGreaterThan(media.y + media.height - 1);
+    // Single column: the picture, then the name band with its action, then the award strip.
+    const media = await requireBox(page.getByTestId('gallery-media-animalabs'));
+    const enter = await requireBox(galleryEnter(page, 'animalabs'));
+    const awardBox = await requireBox(galleryAward(page, 'animalabs'));
+    expect(enter.y, 'the name band follows the picture').toBeGreaterThanOrEqual(media.y + media.height - 1);
+    expect(awardBox.y, 'the award follows the name band').toBeGreaterThanOrEqual(enter.y + enter.height - 1);
+    expect(media.x).toBeGreaterThanOrEqual(0);
+    expect(media.x + media.width).toBeLessThanOrEqual(390 + 1);
   });
 });

@@ -117,10 +117,10 @@ test.describe('loader', () => {
     await expect(page.locator('h1#name')).toBeVisible();
     // The opening still fills the first viewport, and Hackathons is reachable by scrolling.
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
-    const chapterTop = (await page.locator('section#hackathons').boundingBox())?.y ?? 0;
-    expect(chapterTop, 'no chapter peeks into the first viewport').toBeGreaterThanOrEqual(viewport.height);
+    const galleryTop = (await page.locator('section#hackathons').boundingBox())?.y ?? 0;
+    expect(galleryTop, 'no scene peeks into the first viewport').toBeGreaterThanOrEqual(viewport.height);
     await page.locator('#hackathons').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-    await expectInViewport(page.locator('[data-testid="chapter-label-hackathons"]'));
+    await expectInViewport(page.locator('h2#hackathons-heading'));
   });
 
   test('a returning visit bypasses the intro', async ({ page }) => {
@@ -135,6 +135,15 @@ test.describe('loader', () => {
     await page.goto('/#hackathons');
     await expect(htmlRoot(page)).toHaveAttribute('data-load-state', 'bypassed');
     await expectAnchorPlaced(page, 'hackathons');
+  });
+
+  test('a direct load of a world is its own page: no intro, no wait for the opening scene', async ({ page }) => {
+    await recordLoadStates(page);
+    await page.goto('/?project=opencraft&scene=stall', { waitUntil: 'commit' });
+    await expect(htmlRoot(page)).toHaveAttribute('data-load-state', 'bypassed', { timeout: 4_000 });
+    await expect(intro(page)).toBeHidden();
+    await expect(page.locator('h1#world-title-opencraft')).toBeVisible();
+    expect(await loadStateHistory(page), 'the loader never plays for a world').not.toContain('reveal');
   });
 
   test('reduced motion settles quickly without the intro', async ({ page }) => {
