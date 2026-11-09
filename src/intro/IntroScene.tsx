@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { AdditiveBlending, BoxGeometry, Color, Euler, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PointsMaterial, Quaternion, Vector3 } from 'three';
+import { AdditiveBlending, Color, Euler, InstancedMesh, Matrix4, MeshStandardMaterial, PerspectiveCamera, PointsMaterial, Quaternion, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { CosmicSpace } from './CosmicSpace';
+import { CosmicLights } from './CosmicLights';
 import { LaptopMesh } from '../scene/LaptopMesh';
 import { motion } from '../scene/motion';
 import { evaluateIntro, freshFrame, type IntroFrame } from './intro-path';
-import { FIELD, FOG_DENSITY, buildBand, buildDust, buildMembers, buildStreaks } from './structure';
+import { FIELD, FOG_DENSITY, buildDust, buildMembers } from './structure';
 
 const MATRIX = new Matrix4();
 const QUATERNION = new Quaternion();
@@ -47,30 +49,20 @@ export function IntroScene({ compact }: IntroSceneProps) {
   const frameRef = useRef<IntroFrame>(freshFrame());
   const published = useRef({ pane: '', live: '' });
   const members = useMemo(() => buildMembers(), []);
-  const streaks = useMemo(() => buildStreaks(compact ? 220 : 640), [compact]);
   const beamGeometry = useMemo(() => new RoundedBoxGeometry(1, 1, 1, 2, 0.06), []);
   const beamMaterial = useMemo(() => new MeshStandardMaterial({ color: new Color('#ffffff'), roughness: 0.48, metalness: 0.65, envMapIntensity: 0.28 }), []);
-  const streakGeometry = useMemo(() => new BoxGeometry(0.035, 1, 0.035), []);
-  const streakMaterial = useMemo(() => new MeshBasicMaterial({ color: new Color('#d8dee8'), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, toneMapped: false }), []);
   const dust = useMemo(() => buildDust(compact ? 240 : 480), [compact]);
-  const band = useMemo(() => buildBand(compact ? 700 : 1400), [compact]);
   const dustMaterial = useMemo(() => new PointsMaterial({ color: new Color('#c9ced6'), size: 0.07, sizeAttenuation: true, transparent: true, opacity: 0.42, depthWrite: false, blending: AdditiveBlending }), []);
-  const bandMaterial = useMemo(() => new PointsMaterial({ color: new Color('#aeb6c4'), size: 0.5, sizeAttenuation: true, transparent: true, opacity: 0.65, fog: false, depthWrite: false, blending: AdditiveBlending }), []);
   const beamsRef = useRef<InstancedMesh>(null);
-  const streaksRef = useRef<InstancedMesh>(null);
 
   useEffect(
     () => () => {
       beamGeometry.dispose();
       beamMaterial.dispose();
-      streakGeometry.dispose();
-      streakMaterial.dispose();
       dust.dispose();
-      band.dispose();
       dustMaterial.dispose();
-      bandMaterial.dispose();
     },
-    [beamGeometry, beamMaterial, streakGeometry, streakMaterial, dust, band, dustMaterial, bandMaterial],
+    [beamGeometry, beamMaterial, dust, dustMaterial],
   );
 
   useEffect(() => {
@@ -89,19 +81,6 @@ export function IntroScene({ compact }: IntroSceneProps) {
     mesh.computeBoundingSphere();
     invalidate();
   }, [members, invalidate]);
-
-  useEffect(() => {
-    const mesh = streaksRef.current;
-    if (!mesh) return;
-    QUATERNION.identity();
-    streaks.forEach((streak, i) => {
-      MATRIX.compose(POSITION.set(...streak.position), QUATERNION, SCALE.set(1, streak.length, 1));
-      mesh.setMatrixAt(i, MATRIX);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-    invalidate();
-  }, [streaks, invalidate]);
 
   // The introduction owns the laptop while this scene is mounted.
   useEffect(() => {
@@ -122,7 +101,7 @@ export function IntroScene({ compact }: IntroSceneProps) {
 
     const camera = get().camera;
     if (camera instanceof PerspectiveCamera) {
-      if (camera.fov !== frame.camera.fov || camera.near !== 0.05) {
+      if (camera.fov !== frame.camera.fov || camera.near !== 0.05 || camera.far !== 600) {
         camera.fov = frame.camera.fov;
         camera.near = 0.05;
         camera.far = 600;
@@ -130,15 +109,6 @@ export function IntroScene({ compact }: IntroSceneProps) {
       }
       camera.position.copy(frame.camera.position);
       camera.quaternion.copy(frame.camera.quaternion);
-    }
-
-    // Streaks only on the fast interval, from the authored speed; never at rest or at the screen.
-    const streakOpacity = (compact ? 0.45 : 0.62) * frame.streaks;
-    const streakMesh = streaksRef.current;
-    if (streakMesh) {
-      const material = streakMesh.material as MeshBasicMaterial;
-      if (material.opacity !== streakOpacity) material.opacity = streakOpacity;
-      streakMesh.visible = streakOpacity > 0.001;
     }
 
     const c = motion.cinematic;
@@ -187,9 +157,11 @@ export function IntroScene({ compact }: IntroSceneProps) {
       <directionalLight position={[-14, -30, -8]} intensity={0.4} color="#7f8aa3" />
       <hemisphereLight args={['#454b55', '#0b0c0f', 0.35]} />
       <instancedMesh ref={beamsRef} args={[beamGeometry, beamMaterial, members.length]} frustumCulled={false} />
-      <instancedMesh ref={streaksRef} args={[streakGeometry, streakMaterial, streaks.length]} frustumCulled={false} visible={false} />
+
       <points geometry={dust} material={dustMaterial} frustumCulled={false} />
-      <points geometry={band} material={bandMaterial} frustumCulled={false} />
+
+      <CosmicSpace compact={compact} />
+      <CosmicLights compact={compact} />
       <LaptopMesh />
     </>
   );

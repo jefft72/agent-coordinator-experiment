@@ -3,7 +3,8 @@
 A static site built with React, TypeScript, and Vite.
 The page is one native document: a laptop entrance, then Hackathons, Experience, Ventures, and About with Contact.
 The entrance shows Jeffrey's closed silver 2021 MacBook Pro with his actual photographed stickers, built from standard three.js geometry and rendered with react-three-fiber.
-Three viewport heights of native scrolling carry the machine through sparse space, accelerated light streaks, and a deep structure of nested frames and perpendicular passages.
+Three viewport heights of native scrolling carry the machine past an oblique spiral galaxy, through accelerated star trails and curved light filaments, and into a deep structure of nested frames and perpendicular passages.
+Localized lighting sweeps cross the silver laptop and selected frame edges before the effects settle for the terminal approach.
 The real lid opens, the camera approaches the Cornflower Glass WezTerm, tmux, and Neovim setup from the previous landing page, and its editor pane becomes the live Hackathons chapter.
 The destination restores the original chapter design and interactions from the accepted a201498 checkpoint.
 Scrolling upward reverses the same journey, and the laptop can be dragged or turned with the keyboard at rest.
@@ -89,7 +90,9 @@ Query parameters used by the test suite: `?intro=skip`, `?intro=play`, `?webgl=o
 
 `src/scene/laptop.ts` is pure math shared by the WebGL scene, the SVG poster, and the unit tests: the 14-inch 2021 MacBook Pro's dimensions with its 15.5 mm closed thickness shared across base, lid, and gap, the six-row US keyboard layout with every key's size and legend, the trackpad and speaker grilles, the keyboard, hinge geometry, shared dimensions, and every face of the machine projected for a given pose.
 `src/intro/intro-path.ts` owns the scroll-to-camera and laptop poses, viewport-specific framing, screen projection, and fallback poster camera.
-`src/intro/structure.ts` generates deterministic connected frame families, distant stars, and travel streaks while preserving an empty cylinder around the subject and camera.
+`src/intro/structure.ts` generates deterministic connected frame families and local dust while preserving an empty cylinder around the subject and camera.
+`src/intro/CosmicSpace.tsx` renders the procedural galaxy, seeded star populations, and depth-tested warp filaments.
+`src/intro/CosmicLights.tsx` drives localized light passages and luminous frame edges from the same scroll progress; neither effect uses an independent animation clock.
 Ray-versus-oriented-box tests verify the camera's view of the laptop remains unobstructed throughout desktop and phone travel.
 `src/scene/LaptopMesh.tsx` builds the solid from three's standard bevelled extrusions of rounded plans (the base with its recessed keyboard well cut as a hole, and the lid), instanced rounded keycaps with one merged quad mesh carrying a canvas legend atlas, a rounded bezel and screen plane on the lid's front, and the photographed face on its back; it poses the hierarchy every frame from the shared motion state, eases the reader's yaw and pitch toward their targets, and requests frames only while something is still moving.
 `src/opening/LaptopControl.tsx` is the interaction region and the hint: pointer capture and horizontal touch intent, the keyboard steps, and the one shared pose written to the motion store.
