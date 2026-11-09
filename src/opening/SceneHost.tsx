@@ -1,6 +1,7 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { SceneStatus } from '../loader/useLoadSequence';
 import { webglAvailable } from '../lib/webgl';
+import { motion } from '../scene/motion';
 import { SceneErrorBoundary } from '../scene/SceneErrorBoundary';
 import { SceneFallback } from '../scene/SceneFallback';
 
@@ -33,6 +34,10 @@ function sceneParam(name: 'scene'): string | null {
 export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProps) {
   const [wantsWebGL, setWantsWebGL] = useState(false);
   const [active, setActive] = useState(true);
+  // A context lost while the scene is hidden (a world is open, or the reader is past the introduction) is not a
+  // failure of the page: the browser reclaimed an idle context. The scene is rebuilt when it is next needed.
+  const [generation, setGeneration] = useState(0);
+  const lostWhileHidden = useRef(false);
 
   useEffect(() => {
     if (sceneParam('scene') === 'fail') {
@@ -48,7 +53,14 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
   }, [onFail, onFallback]);
 
   useEffect(() => {
-    const onActive = (event: Event) => setActive((event as CustomEvent<boolean>).detail);
+    const onActive = (event: Event) => {
+      const next = (event as CustomEvent<boolean>).detail;
+      setActive(next);
+      if (next && lostWhileHidden.current) {
+        lostWhileHidden.current = false;
+        setGeneration((g) => g + 1);
+      }
+    };
     window.addEventListener('jt:scene-active', onActive);
     return () => window.removeEventListener('jt:scene-active', onActive);
   }, []);
@@ -60,6 +72,10 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
 
   const handleFail = useCallback(
     (reason: string) => {
+      if (reason === 'webgl context lost' && !motion.active) {
+        lostWhileHidden.current = true;
+        return;
+      }
       console.warn('Opening scene unavailable, keeping the static composition.', reason);
       onFail(reason);
     },
@@ -69,15 +85,23 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
   const renderState = status === 'ready' ? 'ready' : status === 'failed' ? 'failed' : 'fallback';
   const showCanvas = wantsWebGL && status !== 'failed';
 
-  // The document mirrors the render state so the introduction can size itself: the live scene gets its
-  // scroll runway, the poster is one viewport with an Enter control. The scroll controller re-reads on change.
+  // The document mirrors the render state, and whether the introduction has its scroll runway. The runway is
+  // reserved as soon as WebGL is expected, so the layout never grows under a reader once the scene arrives; it
+  // collapses to one viewport only without WebGL or after a real failure, when the poster is the entrance.
+  const runway = showCanvas;
   useEffect(() => {
     document.documentElement.dataset.sceneState = renderState;
-    window.dispatchEvent(new CustomEvent('jt:scene-state', { detail: renderState }));
     return () => {
       delete document.documentElement.dataset.sceneState;
     };
   }, [renderState]);
+  useEffect(() => {
+    document.documentElement.dataset.introRunway = runway ? 'true' : 'false';
+    window.dispatchEvent(new CustomEvent('jt:intro-runway', { detail: runway }));
+    return () => {
+      delete document.documentElement.dataset.introRunway;
+    };
+  }, [runway]);
 
   return (
     <div
@@ -94,7 +118,7 @@ export function SceneHost({ status, onReady, onFallback, onFail }: SceneHostProp
         <div className="scene__webgl" data-testid="scene-webgl">
           <SceneErrorBoundary onFail={handleFail}>
             <Suspense fallback={null}>
-              <OpeningScene onFirstFrame={handleFirstFrame} onFail={handleFail} />
+              <OpeningScene key={generation} onFirstFrame={handleFirstFrame} onFail={handleFail} />
             </Suspense>
           </SceneErrorBoundary>
         </div>

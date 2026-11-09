@@ -76,7 +76,7 @@ export const PHONE_PROFILE: IntroProfile = {
   orbitAzimuth: 2,
   orbitElevation: 40,
   paneArrival: 0.5,
-  restAim: [0, -0.4],
+  restAim: [0, -1.0],
 };
 
 export function profileFor(viewport: Viewport): IntroProfile {

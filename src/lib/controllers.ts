@@ -106,15 +106,15 @@ export function installMotionControllers(): () => void {
   // When the live scene is lost part way through the introduction, the runway collapses to one viewport; a reader
   // who was mid-fall is placed at the page's first section rather than somewhere down the gallery.
   const onSceneState = (event: Event) => {
-    const ready = (event as CustomEvent<string>).detail === 'ready';
-    if (!ready && lastState === 'moving') {
+    const runway = (event as CustomEvent<boolean>).detail === true;
+    if (!runway && lastState === 'moving') {
       const opening = document.getElementById('opening');
       window.scrollTo({ top: opening ? opening.offsetTop + opening.offsetHeight : 0, behavior: 'instant' });
     }
     onScroll();
   };
   window.addEventListener('jt:route', onScroll);
-  window.addEventListener('jt:scene-state', onSceneState);
+  window.addEventListener('jt:intro-runway', onSceneState);
   onScroll();
 
   return () => {
@@ -126,7 +126,7 @@ export function installMotionControllers(): () => void {
     document.removeEventListener('visibilitychange', onVisibility);
     reduced.removeEventListener('change', onReduced);
     window.removeEventListener('jt:route', onScroll);
-    window.removeEventListener('jt:scene-state', onSceneState);
+    window.removeEventListener('jt:intro-runway', onSceneState);
     delete root.dataset.handoff;
     delete root.dataset.introStage;
     root.style.removeProperty('--handoff');

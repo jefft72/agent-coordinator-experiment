@@ -16,19 +16,19 @@
   height: max(560px, 100vh);
   height: max(560px, 100lvh);
 }
-/* Only a live scene gets the scroll runway and the pin; the poster (loading,
-   unavailable, or failed) is one viewport that scrolls away, with the control
-   reading Enter. */
+/* Only an expected live scene gets the scroll runway and the pin; the poster
+   (WebGL unavailable or failed) is one viewport that scrolls away, with the
+   control reading Enter. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-scene-state='ready'] .opening {
+  html[data-intro-runway='true'] .opening {
     height: calc(var(--intro-heights, 2.4) * max(560px, 100vh));
     height: calc(var(--intro-heights, 2.4) * max(560px, 100lvh));
   }
-  html[data-scene-state='ready'] .opening__stage {
+  html[data-intro-runway='true'] .opening__stage {
     position: sticky;
     top: 0;
   }
-  html[data-scene-state='ready'][data-handoff='done'] .opening {
+  html[data-intro-runway='true'][data-handoff='done'] .opening {
     visibility: hidden;
   }
 }

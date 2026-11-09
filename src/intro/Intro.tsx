@@ -20,24 +20,24 @@ import './intro.css';
  */
 const HEIGHT = { '--intro-heights': INTRO_HEIGHTS } as CSSProperties;
 
-/** Mirrors html[data-scene-state], which the scene host writes: only a live scene plays the fall. */
-function useSceneLive(): boolean {
-  const [live, setLive] = useState(false);
+/** Mirrors html[data-intro-runway], which the scene host writes: only an expected live scene plays the fall. */
+function useRunway(): boolean {
+  const [runway, setRunway] = useState(false);
   useEffect(() => {
     const root = document.documentElement;
-    const read = () => setLive(root.dataset.sceneState === 'ready');
+    const read = () => setRunway(root.dataset.introRunway === 'true');
     read();
     const observer = new MutationObserver(read);
-    observer.observe(root, { attributes: true, attributeFilter: ['data-scene-state'] });
+    observer.observe(root, { attributes: true, attributeFilter: ['data-intro-runway'] });
     return () => observer.disconnect();
   }, []);
-  return live;
+  return runway;
 }
 
 export function Intro() {
   const reduced = useReducedMotion();
-  const live = useSceneLive();
-  const enter = reduced || !live;
+  const runway = useRunway();
+  const enter = reduced || !runway;
 
   const skip = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
