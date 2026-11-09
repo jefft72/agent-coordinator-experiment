@@ -19,7 +19,7 @@
     'diffex uplate';
   column-gap: 48px;
   row-gap: 40px;
-  scroll-margin-top: var(--header-height);
+  scroll-margin-top: 0;
 }
 .ventures__strip {
   grid-area: strip;

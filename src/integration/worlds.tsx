@@ -4,4 +4,5 @@
  * factual stubs; cherry-picking their commits swaps the exports here and
  * nowhere else.
  */
-export { ProjectWorldStub as ProjectWorld, ExperienceWorldStub as ExperienceWorld, BackgroundWorldStub as BackgroundWorld, PersonalWorldStub as PersonalWorld } from './stubs/WorldStub';
+export { ProjectWorld } from '../worlds/ProjectWorld';
+export { ExperienceWorldStub as ExperienceWorld, BackgroundWorldStub as BackgroundWorld, PersonalWorldStub as PersonalWorld } from './stubs/WorldStub';

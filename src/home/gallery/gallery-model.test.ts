@@ -33,3 +33,18 @@ describe('coverFit', () => {
     expect(left.x).toBeCloseTo(0);
   });
 });
+
+describe('cropFit', () => {
+  it('scales the source so the crop fills the box and excludes the title area', async () => {
+    const { ANIMA_CROP, cropFit, fitFractions } = await import('./gallery-model');
+    const box = { width: 600, height: 430 };
+    const fit = cropFit(box, { width: 1280, height: 720 }, ANIMA_CROP);
+    expect(fit.width).toBe(1280);
+    expect(fit.x).toBe(-350);
+    expect(fit.y).toBe(-5);
+    // The bottom of the box lands above the frame's typography (which starts near y = 445).
+    expect(-fit.y + box.height).toBeLessThan(445);
+    const fractions = fitFractions(fit, box);
+    expect(fractions.width).toBeCloseTo(1280 / 600);
+  });
+});

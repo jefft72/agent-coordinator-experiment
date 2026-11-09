@@ -5,7 +5,7 @@
 .experience {
   position: relative;
   z-index: 1;
-  scroll-margin-top: var(--header-height);
+  scroll-margin-top: 0;
 }
 
 .employer {

@@ -1,20 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Evidence } from '../../content/types';
 import { withBase } from '../../lib/base';
-import { SEAM_LEAN, coverFit } from './gallery-model';
+import { coverFit, cropFit, type Crop } from './gallery-model';
 
 export interface SurfacePanel {
   id: string;
   image: Evidence;
-  /** Object position of the DOM image as fractions, so the surface draws the same crop. */
-  position: [number, number];
+  /** The element whose box shows the picture; the surface draws exactly that box. */
+  frame: RefObject<HTMLElement | null>;
+  /** Either a fixed display crop of the source, or a cover fit at this object position. */
+  crop?: Crop;
+  position?: [number, number];
+  /** The aperture's shape: an ellipse inscribed in the frame, or the frame itself. */
+  shape: 'ellipse' | 'rect';
 }
 
 export interface RefractionSurfaceProps {
   stage: RefObject<HTMLElement | null>;
   panels: [SurfacePanel, SurfacePanel];
-  /** The first panel's share of the width, in percent. */
-  split: number;
   /** Which panel is selected; the surface draws only over it. */
   selected: string | null;
 }
@@ -34,41 +37,32 @@ precision highp float;
 out vec4 o;
 uniform vec2 u_res;
 uniform float u_dpr;
-uniform float u_split;
-uniform float u_lean;
 uniform vec2 u_pointer;
 uniform float u_amp;
 uniform float u_radius;
 uniform float u_max;
-uniform int u_side;
-uniform sampler2D u_tex0;
-uniform sampler2D u_tex1;
-uniform vec4 u_fit0;
-uniform vec4 u_fit1;
-uniform vec2 u_region0;
-uniform vec2 u_region1;
+uniform sampler2D u_tex;
+uniform vec4 u_fit;
+uniform vec4 u_frame;
+uniform int u_ellipse;
 void main(){
   vec2 p = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) / u_dpr;
-  float h = u_res.y / u_dpr;
-  float w = u_res.x / u_dpr;
-  float t = p.y / h;
-  float foot = u_split * w - u_lean * 0.5;
-  float seam = foot + (1.0 - t) * u_lean;
-  int side = p.x < seam ? 0 : 1;
-  if (side != u_side) discard;
+  vec2 local = p - u_frame.xy;
+  if (local.x < 0.0 || local.y < 0.0 || local.x > u_frame.z || local.y > u_frame.w) discard;
+  if (u_ellipse == 1) {
+    vec2 c = (local / u_frame.zw) * 2.0 - 1.0;
+    if (dot(c, c) > 1.0) discard;
+  }
   vec2 d = p - u_pointer;
   float r = length(d);
   float ring = r < u_radius ? sin(3.14159265 * r / u_radius) : 0.0;
   vec2 off = r > 0.0001 ? normalize(d) * ring * u_max * u_amp : vec2(0.0);
-  vec2 q = p - off;
-  vec4 fit = side == 0 ? u_fit0 : u_fit1;
-  vec2 region = side == 0 ? u_region0 : u_region1;
-  vec2 local = vec2(q.x - region.x, q.y);
-  vec2 uv = (local - fit.xy) / fit.zw;
+  vec2 q = local - off;
+  vec2 uv = (q - u_fit.xy) / u_fit.zw;
   uv = clamp(uv, vec2(0.0005), vec2(0.9995));
-  vec4 c = side == 0 ? texture(u_tex0, uv) : texture(u_tex1, uv);
+  vec4 c = texture(u_tex, uv);
   float alpha = smoothstep(0.0, 0.08, u_amp);
-  o = vec4(c.rgb, alpha);
+  o = vec4(c.rgb * alpha, alpha);
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -80,7 +74,13 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
   return shader;
 }
 
-function loadTexture(gl: WebGL2RenderingContext, src: string): Promise<{ texture: WebGLTexture; width: number; height: number }> {
+interface Loaded {
+  texture: WebGLTexture;
+  width: number;
+  height: number;
+}
+
+function loadTexture(gl: WebGL2RenderingContext, src: string): Promise<Loaded> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = 'async';
@@ -103,20 +103,22 @@ function loadTexture(gl: WebGL2RenderingContext, src: string): Promise<{ texture
 
 /**
  * The gallery's one optical material: a lazily created WebGL2 plane over the
- * stage that redraws the selected project's picture with a broad, localized
- * refraction around the pointer, at most MAX_PX of displacement at the lens'
- * rim and none at its centre or edge, and returns to the undistorted picture
- * when the pointer rests or leaves. It draws only the selected side of the
- * seam and only while the lens has amplitude, so the DOM images beneath are
- * the complete picture the rest of the time and the whole fallback if the
- * context or a texture fails. Text and awards are never drawn here.
+ * stage that redraws the selected project's picture, inside its own frame
+ * (the AnimaLabs aperture or the OpenCraft landscape), with a broad localized
+ * refraction around the pointer: at most MAX_PX of displacement at the lens'
+ * rim and none at its centre or edge, returning to the undistorted picture
+ * when the pointer rests or leaves. The frame's box and crop are read from
+ * the same DOM element the fallback picture fills, so the two never differ.
+ * It draws only while the lens has amplitude; the DOM pictures are the
+ * complete gallery otherwise and the whole fallback if anything fails. Text,
+ * bands and awards are never drawn here.
  */
-export function RefractionSurface({ stage, panels, split, selected }: RefractionSurfaceProps) {
+export function RefractionSurface({ stage, panels, selected }: RefractionSurfaceProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ split, selected });
+  const live = useRef({ selected });
   useLayoutEffect(() => {
-    live.current = { split, selected };
-  }, [split, selected]);
+    live.current = { selected };
+  }, [selected]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -127,14 +129,14 @@ export function RefractionSurface({ stage, panels, split, selected }: Refraction
 
     let disposed = false;
     let program: WebGLProgram | null = null;
-    const textures: Array<{ texture: WebGLTexture; width: number; height: number } | null> = [null, null];
+    const textures: Array<Loaded | null> = [null, null];
     let frame = 0;
     let amp = 0;
     let target = 0;
     const pointer = { x: -9999, y: -9999 };
     let lastTime = 0;
-
     const uniforms: Record<string, WebGLUniformLocation | null> = {};
+
     try {
       program = gl.createProgram();
       if (!program) return;
@@ -149,7 +151,7 @@ export function RefractionSurface({ stage, panels, split, selected }: Refraction
       const a = gl.getAttribLocation(program, 'a');
       gl.enableVertexAttribArray(a);
       gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-      for (const name of ['u_res', 'u_dpr', 'u_split', 'u_lean', 'u_pointer', 'u_amp', 'u_radius', 'u_max', 'u_side', 'u_tex0', 'u_tex1', 'u_fit0', 'u_fit1', 'u_region0', 'u_region1']) {
+      for (const name of ['u_res', 'u_dpr', 'u_pointer', 'u_amp', 'u_radius', 'u_max', 'u_tex', 'u_fit', 'u_frame', 'u_ellipse']) {
         uniforms[name] = gl.getUniformLocation(program, name);
       }
       gl.enable(gl.BLEND);
@@ -182,42 +184,33 @@ export function RefractionSurface({ stage, panels, split, selected }: Refraction
       amp += (target - amp) * rate;
       if (Math.abs(target - amp) < 0.004) amp = target;
 
-      const { split: currentSplit, selected: currentSelected } = live.current;
-      const side = currentSelected === panels[0].id ? 0 : currentSelected === panels[1].id ? 1 : -1;
-      if (amp <= 0.001 || side < 0 || !textures[0] || !textures[1]) {
+      const index = panels.findIndex((panel) => panel.id === live.current.selected);
+      const panel = index >= 0 ? panels[index] : null;
+      const texture = index >= 0 ? textures[index] : null;
+      const frameEl = panel?.frame.current;
+      if (amp <= 0.001 || !panel || !texture || !frameEl) {
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         canvas.dataset.active = 'false';
         lastTime = 0;
-        if (target > 0 && side >= 0) frame = requestAnimationFrame(draw);
+        if (target > 0 && panel) frame = requestAnimationFrame(draw);
         return;
       }
-      const rect = resize();
-      const lean = SEAM_LEAN * rect.height;
-      const first = (currentSplit / 100) * rect.width;
-      const regions: Array<[number, number]> = [
-        [0, first + lean / 2],
-        [first - lean / 2, rect.width - first + lean / 2],
-      ];
+      const stageRect = resize();
+      const box = frameEl.getBoundingClientRect();
+      const frameBox = { x: box.left - stageRect.left, y: box.top - stageRect.top, width: box.width, height: box.height };
+      const fit = panel.crop ? cropFit(frameBox, texture, panel.crop) : coverFit(frameBox, texture, panel.position?.[0] ?? 0.5, panel.position?.[1] ?? 0.5);
       canvas.dataset.active = 'true';
-      gl.uniform1f(uniforms.u_split, currentSplit / 100);
-      gl.uniform1f(uniforms.u_lean, lean);
       gl.uniform2f(uniforms.u_pointer, pointer.x, pointer.y);
       gl.uniform1f(uniforms.u_amp, amp);
       gl.uniform1f(uniforms.u_radius, RADIUS);
       gl.uniform1f(uniforms.u_max, MAX_PX);
-      gl.uniform1i(uniforms.u_side, side);
-      for (const index of [0, 1] as const) {
-        const texture = textures[index];
-        if (!texture) continue;
-        const [left, width] = regions[index];
-        const fit = coverFit({ width, height: rect.height }, texture, panels[index].position[0], panels[index].position[1]);
-        gl.activeTexture(index === 0 ? gl.TEXTURE0 : gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, texture.texture);
-        gl.uniform1i(uniforms[`u_tex${index}`], index);
-        gl.uniform4f(uniforms[`u_fit${index}`], fit.x, fit.y, fit.width, fit.height);
-        gl.uniform2f(uniforms[`u_region${index}`], left, width);
-      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+      gl.uniform1i(uniforms.u_tex, 0);
+      gl.uniform4f(uniforms.u_fit, fit.x, fit.y, fit.width, fit.height);
+      gl.uniform4f(uniforms.u_frame, frameBox.x, frameBox.y, frameBox.width, frameBox.height);
+      gl.uniform1i(uniforms.u_ellipse, panel.shape === 'ellipse' ? 1 : 0);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

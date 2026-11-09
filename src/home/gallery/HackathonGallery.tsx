@@ -7,7 +7,7 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useReducedMotion } from '../../lib/useReducedMotion';
 import { webglAvailable } from '../../lib/webgl';
 import { hrefFor, type Destination } from '../../router/destination';
-import { SEAM_LEAN, originKeyFor, splitFor, type GallerySelection } from './gallery-model';
+import { ANIMA_CROP, SEAM_LEAN, originKeyFor, splitFor, type GallerySelection } from './gallery-model';
 import type { SurfacePanel } from './RefractionSurface';
 import './gallery.css';
 
@@ -19,27 +19,31 @@ export interface HackathonGalleryProps {
   onEnter: EnterWorld;
 }
 
-/** Where each demo frame is cropped from when the panel is narrower than the picture. */
-const POSITIONS: Record<string, [number, number]> = {
-  animalabs: [0.5, 0.42],
-  opencraft: [0.36, 0.5],
-};
+type WinId = 'animalabs' | 'opencraft';
+
+/** The OpenCraft landscape is cropped toward the hut, the agent and the farm, not the sky. */
+const CRAFT_POSITION: [number, number] = [0.42, 0.78];
 
 /**
  * Scene 2: the two-win gallery. One edge-to-edge stage below a slim strip,
- * cut by a single leaning seam into AnimaLabs (62 percent at rest) and
- * OpenCraft (38 percent). Each side is the actual demo frame as a full-height
- * crop with the project's name set large across its lower portion, a solid
- * award strip at its foot with the exact track awards, and an always visible
- * Explore link. Pointer or keyboard focus leans the split to 72/28 toward the
- * selected project, and only then does the refraction surface draw over its
- * picture. On phones the two sides become two consecutive full-width scenes
- * in native vertical flow, in the same order, with nothing hidden.
+ * cut by a single leaning seam into two sides with different graphic
+ * identities. AnimaLabs is an optical aperture: the pictorial region of its
+ * real title frame, cropped above the frame's own typography, held in a large
+ * ellipse on a violet-black field with one pale rim. OpenCraft answers with
+ * an angular edge-to-edge landscape, cut by a slanted off-white title band.
+ * Each side carries a substantial name band with its Explore action, then
+ * the exact track award on a solid strip. Pointer or keyboard selection leans
+ * the split to 72/28 so the selected surface and its band take the stage; on
+ * activation that same surface becomes the destination's hero. On phones the
+ * two sides are two consecutive scenes in normal flow, in the same order.
  */
 export function HackathonGallery({ onEnter }: HackathonGalleryProps) {
   const [first, second] = hackathonProjects;
   const [selection, setSelection] = useState<GallerySelection>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const apertureRef = useRef<HTMLDivElement>(null);
+  const landscapeRef = useRef<HTMLDivElement>(null);
+  const enterRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const inView = useInView(stageRef);
   const compact = useMediaQuery('(max-width: 767px)');
   const finePointer = useMediaQuery('(pointer: fine)');
@@ -49,15 +53,15 @@ export function HackathonGallery({ onEnter }: HackathonGalleryProps) {
 
   const panels = useMemo<[SurfacePanel, SurfacePanel]>(
     () => [
-      { id: first.id, image: first.evidence[0], position: POSITIONS[first.id] },
-      { id: second.id, image: second.evidence[0], position: POSITIONS[second.id] },
+      { id: first.id, image: first.evidence[0], frame: apertureRef, crop: ANIMA_CROP, shape: 'ellipse' },
+      { id: second.id, image: second.evidence[0], frame: landscapeRef, position: CRAFT_POSITION, shape: 'rect' },
     ],
     [first, second],
   );
 
   const clear = useCallback(() => setSelection(null), []);
   // The seam leans by a share of the stage height; clip-path needs that in pixels.
-  const [leanPx, setLeanPx] = useState(28);
+  const [leanPx, setLeanPx] = useState(26);
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || typeof ResizeObserver === 'undefined') return;
@@ -69,6 +73,11 @@ export function HackathonGallery({ onEnter }: HackathonGalleryProps) {
   }, []);
   const stageStyle = { '--split': `${split}%`, '--lean-px': `${leanPx}px` } as CSSProperties;
 
+  const choose = (id: ProjectId) => {
+    setSelection(id);
+    enterRefs.current[id]?.focus({ preventScroll: true });
+  };
+
   return (
     <section className="gallery" id="hackathons" data-testid="gallery" data-zone="gallery" data-chapter="hackathons" aria-labelledby="hackathons-heading">
       <div className="gallery__strip">
@@ -78,30 +87,78 @@ export function HackathonGallery({ onEnter }: HackathonGalleryProps) {
         <p className="gallery__events">
           {first.award?.event} and {second.award?.event}
         </p>
-        <nav className="gallery__selector" aria-label="Projects" data-testid="gallery-selector">
-          {hackathonProjects.map((project) => (
-            <a
+        <div className="gallery__selector" role="group" aria-label="Select a project" data-testid="gallery-selector">
+          {hackathonProjects.map((project, index) => (
+            <button
               key={project.id}
+              type="button"
               className="gallery__select"
-              href={hrefFor({ kind: 'project', id: project.id as 'animalabs' | 'opencraft' })}
-              data-selected={selection === project.id ? 'true' : 'false'}
-              onPointerEnter={() => setSelection(project.id)}
-              onFocus={() => setSelection(project.id)}
-              onBlur={clear}
-              onClick={(event) => onEnter({ kind: 'project', id: project.id as 'animalabs' | 'opencraft' }, event, originKeyFor(project.id))}
+              aria-pressed={selection === project.id}
+              data-testid={`gallery-select-${project.id}`}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'mouse' || event.pointerType === 'pen') setSelection(project.id);
+              }}
+              onClick={() => choose(project.id)}
             >
-              {project.name}
-            </a>
+              <span className="gallery__select-index">{String(index + 1).padStart(2, '0')}</span>
+              <span className="gallery__select-name">{project.name}</span>
+            </button>
           ))}
-        </nav>
+        </div>
       </div>
 
       <div className="gallery__stage" ref={stageRef} style={stageStyle} data-selected={selection ?? 'none'} onPointerLeave={clear} data-testid="gallery-stage">
-        <Panel project={first} side="first" position={POSITIONS[first.id]} selected={selection === first.id} onSelect={setSelection} onClear={clear} onEnter={onEnter} eager />
-        <Panel project={second} side="second" position={POSITIONS[second.id]} selected={selection === second.id} onSelect={setSelection} onClear={clear} onEnter={onEnter} />
+        <Panel
+          project={first}
+          side="first"
+          selected={selection === first.id}
+          onSelect={setSelection}
+          onClear={clear}
+          onEnter={onEnter}
+          enterRef={(el) => {
+            enterRefs.current[first.id] = el;
+          }}
+        >
+          <div className="aperture" ref={apertureRef} data-transition-media data-transition-shape="ellipse" data-crop={`${ANIMA_CROP.x} ${ANIMA_CROP.y} ${ANIMA_CROP.width} ${ANIMA_CROP.height}`} data-origin-key={originKeyFor(first.id)} data-testid={`gallery-media-${first.id}`}>
+            <img
+              src={withBase(first.evidence[0].src)}
+              alt={first.evidence[0].alt}
+              width={first.evidence[0].width}
+              height={first.evidence[0].height}
+              loading="eager"
+              decoding="async"
+              style={cropStyle(first.evidence[0])}
+            />
+          </div>
+          <p className="panel__caption panel__caption--aperture">{first.evidence[0].caption}</p>
+        </Panel>
+        <Panel
+          project={second}
+          side="second"
+          selected={selection === second.id}
+          onSelect={setSelection}
+          onClear={clear}
+          onEnter={onEnter}
+          enterRef={(el) => {
+            enterRefs.current[second.id] = el;
+          }}
+        >
+          <div className="landscape" ref={landscapeRef} data-transition-media data-origin-key={originKeyFor(second.id)} data-testid={`gallery-media-${second.id}`}>
+            <img
+              src={withBase(second.evidence[0].src)}
+              alt={second.evidence[0].alt}
+              width={second.evidence[0].width}
+              height={second.evidence[0].height}
+              loading="lazy"
+              decoding="async"
+              style={{ objectPosition: `${CRAFT_POSITION[0] * 100}% ${CRAFT_POSITION[1] * 100}%` }}
+            />
+            <p className="panel__caption panel__caption--landscape">{second.evidence[0].caption}</p>
+          </div>
+        </Panel>
         {surfaceWanted ? (
           <Suspense fallback={null}>
-            <RefractionSurface stage={stageRef} panels={panels} split={split} selected={selection} />
+            <RefractionSurface stage={stageRef} panels={panels} selected={selection} />
           </Suspense>
         ) : null}
         <span className="gallery__seam" aria-hidden="true" />
@@ -110,20 +167,30 @@ export function HackathonGallery({ onEnter }: HackathonGalleryProps) {
   );
 }
 
+/** The DOM form of the fixed crop: the source positioned inside the aperture box in fractions of that box. */
+function cropStyle(image: { width: number; height: number }): CSSProperties {
+  const scale = 1 / ANIMA_CROP.width;
+  return {
+    left: `${-ANIMA_CROP.x * scale * 100}%`,
+    top: `${(-ANIMA_CROP.y / ANIMA_CROP.height) * 100}%`,
+    width: `${image.width * scale * 100}%`,
+    height: `${(image.height / ANIMA_CROP.height) * 100}%`,
+  };
+}
+
 interface PanelProps {
   project: Project;
   side: 'first' | 'second';
-  position: [number, number];
   selected: boolean;
-  eager?: boolean;
   onSelect: (id: ProjectId) => void;
   onClear: () => void;
   onEnter: EnterWorld;
+  enterRef: (el: HTMLAnchorElement | null) => void;
+  children: React.ReactNode;
 }
 
-function Panel({ project, side, position, selected, eager, onSelect, onClear, onEnter }: PanelProps) {
-  const picture = project.evidence[0];
-  const destination: Destination = { kind: 'project', id: project.id as 'animalabs' | 'opencraft' };
+function Panel({ project, side, selected, onSelect, onClear, onEnter, enterRef, children }: PanelProps) {
+  const destination: Destination = { kind: 'project', id: project.id as WinId };
   const href = hrefFor(destination);
   const key = originKeyFor(project.id);
   return (
@@ -138,32 +205,27 @@ function Panel({ project, side, position, selected, eager, onSelect, onClear, on
       }}
     >
       <div className="panel__inner">
-        <div className="panel__media" data-transition-media data-origin-key={key} data-testid={`gallery-media-${project.id}`}>
-          <img
-            src={withBase(picture.src)}
-            alt={picture.alt}
-            width={picture.width}
-            height={picture.height}
-            loading={eager ? 'eager' : 'lazy'}
-            decoding="async"
-            style={{ objectPosition: `${position[0] * 100}% ${position[1] * 100}%` }}
-          />
-          <p className="panel__caption">{picture.caption}</p>
+        <div className="panel__field">
+          <p className="panel__kind">{project.kind}</p>
+          {children}
         </div>
-        <a
-          className="panel__enter"
-          href={href}
-          data-testid={`gallery-enter-${project.id}`}
-          onFocus={() => onSelect(project.id)}
-          onBlur={onClear}
-          onClick={(event) => onEnter(destination, event, key)}
-        >
-          <span className="panel__name" id={`gallery-name-${project.id}`}>
-            {project.name}
-          </span>
-          <span className="panel__explore">Explore {project.name}</span>
-        </a>
-        <p className="panel__kind">{project.kind}</p>
+        <div className="panel__band">
+          <a
+            className="panel__enter"
+            href={href}
+            ref={enterRef}
+            data-testid={`gallery-enter-${project.id}`}
+            data-origin-focus={key}
+            onFocus={() => onSelect(project.id)}
+            onBlur={onClear}
+            onClick={(event) => onEnter(destination, event, key)}
+          >
+            <span className="panel__name" id={`gallery-name-${project.id}`}>
+              {project.name}
+            </span>
+            <span className="panel__explore">Explore {project.name}</span>
+          </a>
+        </div>
         {project.award ? (
           <div className="panel__award" data-testid={`gallery-award-${project.id}`}>
             <p className="panel__event">{project.award.event}</p>

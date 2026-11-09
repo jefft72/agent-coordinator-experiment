@@ -21,12 +21,24 @@
   background: var(--field);
 }
 .flight img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  position: absolute;
+  max-width: none;
 }
 html[data-transition] .home {
   pointer-events: none;
+}
+/* The laptop's canvas belongs to the home document: never through a world or an entry. */
+html[data-route='world'] .scene,
+html[data-transition='entering'] .scene {
+  visibility: hidden;
+}
+/* While a flight runs the gallery snaps to its selected split, so the clone
+   is measured against the composition it will actually land on. */
+html[data-transition] .gallery__stage,
+html[data-transition] .gallery__stage .panel__inner,
+html[data-transition] .gallery__stage .aperture,
+html[data-transition] .gallery__stage .gallery__seam {
+  transition: none !important;
 }
 html[data-transition] .world {
   pointer-events: none;

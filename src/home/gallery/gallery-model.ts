@@ -63,3 +63,30 @@ export function coverFit(box: { width: number; height: number }, image: { width:
 export function originKeyFor(id: ProjectId): string {
   return `project:${id}`;
 }
+
+/** A fixed display crop of a source picture, in source pixels. */
+export interface Crop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The pictorial region of the AnimaLabs title frame: the dish and its ground,
+ * stopping above the frame's own baked-in typography. A display crop of the
+ * real source, shared by the DOM aperture, the refraction texture and the
+ * flight clone so the picture never jumps between them.
+ */
+export const ANIMA_CROP: Crop = { x: 350, y: 5, width: 600, height: 430 };
+
+/** Where a fixed crop lands inside a box that shows exactly that crop. */
+export function cropFit(box: { width: number; height: number }, image: { width: number; height: number }, crop: Crop): Cover {
+  const scale = box.width / crop.width;
+  return { x: -crop.x * scale, y: -crop.y * scale, width: image.width * scale, height: image.height * scale };
+}
+
+/** A fit as fractions of its box, the form the DOM and the flight clone use. */
+export function fitFractions(fit: Cover, box: { width: number; height: number }): Cover {
+  return { x: fit.x / box.width, y: fit.y / box.height, width: fit.width / box.width, height: fit.height / box.height };
+}
