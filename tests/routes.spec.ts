@@ -240,6 +240,9 @@ test.describe('entering a world and returning', () => {
     expect(isHomeUrl(page), `home URL, was ${page.url()}`).toBe(true);
     expect(Math.abs((await scrollY(page)) - left), 'Back restores the exact home scroll').toBeLessThanOrEqual(2);
     expect(await focusedDescription(page), 'focus returns to the gallery link that was activated').toBe('[data-testid=gallery-enter-opencraft]');
+    // The introduction is not replayed on return: the reader is past it, on the plain page.
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'done');
+    expect(await page.locator('section#hackathons').evaluate((el) => getComputedStyle(el).transform)).toBe('none');
     await expect(page.locator('a.skip-link')).toHaveAttribute('href', '#hackathons');
   });
 

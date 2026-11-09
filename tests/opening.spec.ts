@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { test, expect, type Page } from '@playwright/test';
 import { identity, nav, hackathonProjects } from '../src/content/site';
+import { INTRO_HEIGHTS, PANE_START } from '../src/intro/intro-path';
 import { ASSETS_MEASURE, DRAG_SWEEP, PITCH_RANGE, YAW_STEP } from '../src/scene/laptop';
 import { TERMINAL_INTERVAL_MS } from '../src/scene/terminalSpec';
 import {
@@ -23,6 +24,7 @@ import {
   scrollIntoView,
   scrollThroughPage,
   scrollTo,
+  scrollY,
   shiftTabUntilHref,
   skipUnlessProject,
   waitForLoadState,
@@ -113,7 +115,7 @@ test.describe('opening', () => {
     // The canvas ignores pointer events, so make it hit-testable: elementFromPoint follows paint order.
     await page.addStyleTag({ content: '[data-testid="scene"], [data-testid="scene"] * { pointer-events: auto !important; }' });
     const height = page.viewportSize()?.height ?? 900;
-    const positions = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.3, 2.2].map((f) => Math.round(f * height));
+    const positions = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.3, 1.8, 2.1, 2.4, 3.2].map((f) => Math.round(f * height));
     for (const y of positions) {
       await scrollTo(page, y);
       await page.waitForTimeout(250);
@@ -136,42 +138,54 @@ test.describe('opening', () => {
     }
   });
 
-  test('?webgl=off renders the static poster of the open laptop without any canvas, and the keyboard turns it', async ({ page }) => {
+  test('?webgl=off renders the static poster of the closed laptop in its shaft without any canvas, as a one-viewport entrance', async ({ page }) => {
     await page.goto('/?webgl=off&intro=skip');
     await expect(scene(page)).toHaveAttribute('data-render-state', 'fallback', { timeout: 15_000 });
+    await expect(htmlRoot(page)).toHaveAttribute('data-scene-state', 'fallback');
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-runway', 'false');
     const fallback = page.getByTestId('scene-fallback');
     await expect(fallback).toBeVisible();
     await expect(fallback).toHaveAttribute('data-yaw', '0');
-    // The screen-facing poster: base, deck, keys, trackpad, lid, and the screen with its panes; no stickers show.
+    // The closed machine seen from above: the lid's back with the photographed stickers over the chassis, and no screen.
     await expect(fallback.locator('g[data-part="base"]')).not.toHaveCount(0);
     await expect(fallback.locator('g[data-part="lid"]')).not.toHaveCount(0);
-    await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(1);
-    await expect(fallback.locator('g[data-part="trackpad"]')).toHaveCount(1);
-    await expect(fallback.locator('g[data-artwork="lid"]')).toHaveCount(0);
-    const keys = await fallback.locator('g[data-part="keys"]').count();
-    expect(keys, 'the keyboard is drawn key by key').toBeGreaterThan(70);
-    const screenBox = await requireBox(fallback.locator('g[data-part="screen"] > path').first());
-    const baseBox = await requireBox(fallback.locator('g[data-part="base"][data-face="top"] path'));
-    expect(screenBox.width, 'the screen is a substantial part of the picture').toBeGreaterThan(150);
-    expect(screenBox.y + screenBox.height / 2, 'the screen stands above the deck').toBeLessThan(baseBox.y + baseBox.height / 2);
-    expect(await fallback.locator('g[data-part="screen"] path').count(), 'the terminal pane layout is drawn on the screen').toBeGreaterThan(8);
+    await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(0);
+    const artwork = fallback.locator('g[data-artwork="lid"] image');
+    expect(await artwork.count(), 'the artwork is mapped on the lid back in cells').toBeGreaterThanOrEqual(4);
+    await expect(artwork.first()).toHaveAttribute('href', /lid-stickers\.webp$/);
+    // The shaft is drawn too, member by member, so the poster is the scene's first frame and not a laptop on black.
+    expect(await fallback.locator('g[data-structure="shaft"] path').count(), 'structural faces').toBeGreaterThan(40);
     await expect(page.locator('canvas')).toHaveCount(0);
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    const lid = await requireBox(fallback.locator('g[data-part="lid"][data-face="bottom"] path').first());
+    expect(lid.width / viewport.width, 'the closed lid is the dominant object').toBeGreaterThan(0.4);
+    expect(lid.y, 'the lid clears the header').toBeGreaterThan(84);
+    expect(lid.y + lid.height).toBeLessThan(viewport.height);
 
-    // The poster follows the same orientation state as the scene: half a turn by keyboard shows the lid's back with the
-    // photographed sticker artwork and no screen, and Home brings the screen back.
+    // The poster is a one-viewport entrance: no fall runway, the control reads Enter, and it reaches the gallery at once.
+    expect(await openingHeight(page), 'no scroll runway without a live scene').toBe(Math.max(560, viewport.height));
+    const enter = page.getByTestId('skip-opening');
+    await expect(enter).toHaveText('Enter the site');
+    await expect(enter).toHaveAttribute('href', '#hackathons');
+
+    // The poster follows the same orientation state as the scene: a half turn by keyboard still shows the stickers (the
+    // lid stays shut), and Home comes back to the front.
     const control = page.getByTestId('laptop-control');
     await control.focus();
     for (let i = 0; i < 180 / YAW_STEP; i += 1) await page.keyboard.press('ArrowRight');
     await expect(htmlRoot(page)).toHaveAttribute('data-laptop-yaw', '180');
     await expect(fallback).toHaveAttribute('data-yaw', '180');
-    const artwork = fallback.locator('g[data-artwork="lid"] image');
-    expect(await artwork.count(), 'the artwork is mapped on the lid back in cells').toBeGreaterThanOrEqual(4);
-    await expect(artwork.first()).toHaveAttribute('href', /lid-stickers\.webp$/);
+    expect(await artwork.count()).toBeGreaterThanOrEqual(4);
     await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(0);
     await page.keyboard.press('Home');
     await expect(fallback).toHaveAttribute('data-yaw', '360');
-    await expect(fallback.locator('g[data-part="screen"]')).toHaveCount(1);
-    await expect(fallback.locator('g[data-artwork="lid"]')).toHaveCount(0);
+
+    await enter.click();
+    await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'done');
+    const gallery = await requireBox(page.locator('section#hackathons'));
+    expect(Math.round(gallery.y)).toBe(0);
+    expect(await page.locator('section#hackathons').evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
   });
 
   /** The region keeps a gutter from the header, the viewport edges, the name, and the identity lines, and still spans most of the object. */
@@ -421,56 +435,154 @@ test.describe('opening', () => {
     await expectInViewport(page.locator('h2#hackathons-heading'));
   });
 
-  test('desktop: the opening pins while Hackathons rises over it, then hides until the reader returns', async ({ page }, testInfo) => {
-    skipUnlessProject(testInfo, 'desktop');
+  test('the introduction: the stage pins for the fall, the gallery appears inside the pane and becomes the page at the end, and the way back rebuilds the rest', async ({ page }, testInfo) => {
     await gotoAndSettle(page, '/?intro=skip');
-    await waitForRenderState(page, SETTLED_RENDER_STATES);
+    const state = await waitForRenderState(page, SETTLED_RENDER_STATES);
+    test.skip(state !== 'ready', 'the fall needs the live scene');
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-live', 'true');
     const end = await openingHeight(page);
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
-    expect(end, 'the handoff distance is the full first viewport').toBe(viewport.height);
+    expect(end, 'the introduction has its scroll runway').toBe(Math.round(INTRO_HEIGHTS * Math.max(560, viewport.height)));
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'rest');
+    const gallery = page.locator('section#hackathons');
+    const rect = () => gallery.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), visibility: getComputedStyle(el).visibility, transform: getComputedStyle(el).transform };
+    });
 
-    await scrollTo(page, Math.round(end * 0.5));
-    await page.waitForTimeout(250);
+    // The fall: the stage stays pinned, the name has left, and the gallery is hidden rather than rising under the stage.
+    await scrollTo(page, Math.round(end * 0.45));
+    await page.waitForTimeout(300);
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'fall');
     await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'moving');
-    const pinned = await requireBox(page.locator('section#opening'));
-    expect(Math.round(pinned.y), 'the opening stays pinned at the top during the handoff').toBe(0);
-    const chapterTop = (await requireBox(page.locator('section#hackathons'))).y;
-    expect(chapterTop, 'the chapter has risen over the lower half of the opening').toBeLessThanOrEqual(viewport.height * 0.5);
-    expect(chapterTop).toBeGreaterThan(0);
+    expect(Math.round((await requireBox(page.locator('.opening__stage'))).y), 'the stage is pinned').toBe(0);
+    expect(Number(await page.locator('h1#name').evaluate((el) => getComputedStyle(el).opacity)), 'the name has left').toBeLessThan(0.05);
+    expect((await rect()).visibility).toBe('hidden');
     await expect(scene(page)).toHaveAttribute('data-active', 'true');
-    const handoff = Number(await page.evaluate(() => document.documentElement.style.getPropertyValue('--handoff')));
-    expect(handoff).toBeGreaterThan(0.4);
-    expect(handoff).toBeLessThan(0.6);
-    const transform = await page.locator('h1#name').evaluate((el) => getComputedStyle(el).transform);
-    expect(transform, 'the name recedes while the chapter rises').not.toBe('none');
-    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--handoff-px'))).toMatch(/^\d+px$/);
+    expect(await page.locator('[data-testid="laptop-control"]').evaluate((el) => getComputedStyle(el).pointerEvents), 'the drag surface gives up the object during the fall').toBe('none');
 
-    // The identity plane stays ahead of the rising surface: at no point does the plum edge cut through the name.
-    for (const fraction of [0.2, 0.35, 0.5, 0.7, 0.85]) {
-      await scrollTo(page, Math.round(end * fraction));
-      await page.waitForTimeout(150);
-      const { nameBottom, nameOpacity, chapterTop } = await page.evaluate(() => ({
-        nameBottom: document.querySelector('h1#name')!.getBoundingClientRect().bottom,
-        nameOpacity: Number(getComputedStyle(document.querySelector('h1#name')!).opacity),
-        chapterTop: document.querySelector('section#hackathons')!.getBoundingClientRect().top,
-      }));
-      if (nameOpacity > 0.05) expect(nameBottom, `at ${fraction} of the handoff the surface edge must stay below the name`).toBeLessThan(chapterTop);
-    }
-    const fold = Number(await page.evaluate(() => document.documentElement.style.getPropertyValue('--fold')));
-    expect(fold, 'the letters have turned and travelled almost completely by 85% of the handoff').toBeGreaterThan(0.85);
+    // The pane: the live gallery is inside a centred rectangle of the viewport's aspect, visible, and growing.
+    await scrollTo(page, Math.round(end * (PANE_START + 0.1)));
+    await page.waitForTimeout(300);
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'pane');
+    const inPane = await rect();
+    expect(inPane.visibility).toBe('visible');
+    expect(inPane.transform).not.toBe('none');
+    expect(inPane.width).toBeGreaterThan(viewport.width * 0.3);
+    expect(inPane.width).toBeLessThan(viewport.width * 0.9);
+    expect(Math.abs(inPane.x + inPane.width / 2 - viewport.width / 2), 'centred horizontally').toBeLessThan(4);
+    expect(inPane.y).toBeGreaterThan(0);
+    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    await scrollTo(page, Math.round(end * 0.96));
+    await page.waitForTimeout(300);
+    const nearEnd = await rect();
+    expect(nearEnd.width).toBeGreaterThan(inPane.width);
+    expect(nearEnd.width).toBeLessThanOrEqual(viewport.width);
 
-    await scrollTo(page, end + 40);
+    // The end: the gallery is exactly the page, untransformed, the scene has stopped, and the stage is hidden.
+    await scrollTo(page, end);
     await page.waitForTimeout(350);
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'done');
     await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'done');
+    const landed = await rect();
+    expect([landed.x + 0, landed.y + 0, landed.width]).toEqual([0, 0, viewport.width]);
+    expect(landed.transform).toBe('none');
     await expect(scene(page)).toHaveAttribute('data-active', 'false');
     expect(await page.locator('section#opening').evaluate((el) => getComputedStyle(el).visibility)).toBe('hidden');
     await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    await expect(page.getByTestId('skip-opening')).toBeHidden();
 
+    // Back up: the same points rebuild the same world, and the rest is the rest again.
+    await scrollTo(page, Math.round(end * (PANE_START + 0.1)));
+    await page.waitForTimeout(300);
+    expect(await rect()).toEqual(inPane);
     await scrollTo(page, 0);
     await page.waitForTimeout(350);
-    await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'rest');
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'rest');
     await expect(scene(page)).toHaveAttribute('data-active', 'true');
     await expect(page.locator('h1#name')).toBeVisible();
+    expect(Number(await page.locator('h1#name').evaluate((el) => getComputedStyle(el).opacity))).toBe(1);
+    expect(await page.locator('[data-testid="laptop-control"]').evaluate((el) => getComputedStyle(el).pointerEvents)).not.toBe('none');
+    testInfo.annotations.push({ type: 'intro-height', description: String(end) });
+  });
+
+  test('Skip intro reaches the gallery landing at once, from the keyboard, with focus on the section and no replay on the way back', async ({ page }) => {
+    await gotoAndSettle(page, '/?intro=skip');
+    await waitForRenderState(page, SETTLED_RENDER_STATES);
+    const skip = page.getByTestId('skip-opening');
+    await expect(skip).toBeVisible();
+    await skip.focus();
+    await expect(skip).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'done');
+    expect(await scrollY(page)).toBe(await openingHeight(page));
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('hackathons');
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    const gallery = await requireBox(page.locator('section#hackathons'));
+    expect([Math.round(gallery.x) + 0, Math.round(gallery.y) + 0, Math.round(gallery.width)]).toEqual([0, 0, viewport.width]);
+    // Nothing invisible sits over the landing: the gallery's own control is what the pointer finds.
+    const enter = await requireBox(galleryEnter(page, 'animalabs'));
+    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid') ?? '', [enter.x + enter.width / 2, enter.y + enter.height / 2]);
+    expect(hit).toBe('gallery-enter-animalabs');
+    await expect(skip).toBeHidden();
+  });
+
+  test('desktop: losing the WebGL context mid-fall releases the page cleanly, with no hidden or transformed gallery and no scroll trap', async ({ page }, testInfo) => {
+    skipUnlessProject(testInfo, 'desktop');
+    const log = collectConsoleErrors(page);
+    await gotoAndSettle(page, '/?intro=skip');
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'ready', { timeout: 15_000 });
+    const end = await openingHeight(page);
+    await scrollTo(page, Math.round(end * 0.8));
+    await page.waitForTimeout(300);
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'pane');
+    await page.evaluate(() => {
+      const canvas = document.querySelector('[data-testid="scene-webgl"] canvas') as HTMLCanvasElement;
+      const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    });
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'failed', { timeout: 5_000 });
+    await expect(htmlRoot(page)).toHaveAttribute('data-scene-state', 'failed');
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-runway', 'false');
+    await expect(htmlRoot(page)).not.toHaveAttribute('data-intro-live');
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    expect(await openingHeight(page), 'the runway collapses to one viewport').toBe(Math.max(560, viewport.height));
+    // The reader who was mid-fall is placed at the first section, which is the plain page again.
+    const gallery = await page.locator('section#hackathons').evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), visibility: getComputedStyle(el).visibility, transform: getComputedStyle(el).transform }));
+    expect(gallery).toEqual({ top: 0, visibility: 'visible', transform: 'none' });
+    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    await scrollTo(page, 0);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('scene-fallback')).toBeVisible();
+    await expect(page.getByTestId('skip-opening')).toHaveText('Enter the site');
+    await expect(page.locator('h1#name')).toBeVisible();
+    expect(await page.locator('canvas').count()).toBe(0);
+    expectCleanLog(log);
+  });
+
+  test('desktop: a drag at rest is honoured, suspended during the fall, and still there on return', async ({ page }, testInfo) => {
+    skipUnlessProject(testInfo, 'desktop');
+    await gotoAndSettle(page, '/?intro=skip');
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'ready', { timeout: 15_000 });
+    const control = page.getByTestId('laptop-control');
+    await control.focus();
+    for (let i = 0; i < 90 / YAW_STEP; i += 1) await page.keyboard.press('ArrowRight');
+    await expect(htmlRoot(page)).toHaveAttribute('data-laptop-yaw', '90');
+    const end = await openingHeight(page);
+    await scrollTo(page, Math.round(end * 0.4));
+    await page.waitForTimeout(300);
+    // During the fall the surface is inert: a pointer sweep over it turns nothing and never captures the scroll.
+    const box = await requireBox(control);
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(htmlRoot(page)).toHaveAttribute('data-laptop-yaw', '90');
+    expect(await scrollY(page)).toBe(Math.round(end * 0.4));
+    await scrollTo(page, 0);
+    await page.waitForTimeout(300);
+    await expect(htmlRoot(page)).toHaveAttribute('data-laptop-yaw', '90');
+    expect(await control.evaluate((el) => getComputedStyle(el).pointerEvents)).not.toBe('none');
   });
 
   test('desktop: reduced motion never pins or hides the opening and shows every chapter settled', async ({ page }, testInfo) => {
@@ -487,6 +599,16 @@ test.describe('opening', () => {
     expect(opening.position, 'the opening must not be sticky under reduced motion').not.toBe('sticky');
     expect(Math.round(opening.top)).toBe(-400);
     expect(opening.visibility).toBe('visible');
+    expect(await page.locator('.opening__stage').evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
+    await scrollTo(page, 0);
+    await page.waitForTimeout(200);
+    // The static entrance keeps its control: Enter the site reaches the heading with the keyboard.
+    const enter = page.getByTestId('skip-opening');
+    await expect(enter).toHaveText('Enter the site');
+    await enter.focus();
+    await page.keyboard.press('Enter');
+    await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'done');
+    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
     await scrollTo(page, (await openingHeight(page)) + 600);
     await page.waitForTimeout(300);
     expect(await page.locator('section#opening').evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
@@ -509,41 +631,43 @@ test.describe('opening', () => {
     expect(motion).toEqual([]);
   });
 
-  test('desktop: the opening handoff follows a live change of the reduced-motion preference in both directions', async ({ page }, testInfo) => {
+  test('desktop: the introduction follows a live change of the reduced-motion preference in both directions', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await gotoAndSettle(page, '/?intro=skip&webgl=off');
-    const end = await openingHeight(page);
-    // Mid-handoff: the letters only fold and the opening only pins when motion is allowed.
-    const read = async () => {
-      await scrollTo(page, Math.round(end * 0.7));
-      await page.waitForTimeout(250);
-      return page.evaluate(() => ({
-        fold: Number(document.documentElement.style.getPropertyValue('--fold')),
-        handoff: Number(document.documentElement.style.getPropertyValue('--handoff')),
-        openingPosition: getComputedStyle(document.getElementById('opening')!).position,
+    await gotoAndSettle(page, '/?intro=skip');
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'ready', { timeout: 15_000 });
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    const read = async () =>
+      page.evaluate(() => ({
+        height: document.getElementById('opening')!.offsetHeight,
+        stagePosition: getComputedStyle(document.querySelector('.opening__stage')!).position,
         nameTransform: getComputedStyle(document.getElementById('name')!).transform,
+        live: document.documentElement.dataset.introLive,
+        control: document.querySelector('[data-testid="skip-opening"]')!.textContent,
       }));
-    };
     let state = await read();
-    expect(state.handoff).toBeGreaterThan(0.6);
-    expect(state.fold, 'no fold under reduced motion').toBe(0);
-    expect(state.openingPosition).not.toBe('sticky');
+    expect(state.height, 'one viewport, no fall').toBe(Math.max(560, viewport.height));
+    expect(state.stagePosition).not.toBe('sticky');
     expect(state.nameTransform).toBe('none');
+    expect(state.live).toBe('static');
+    expect(state.control).toBe('Enter the site');
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await scrollTo(page, 0);
+    await page.waitForTimeout(300);
     state = await read();
-    expect(state.fold, 'the letters fold once motion is allowed').toBeGreaterThan(0);
-    expect(state.openingPosition).toBe('sticky');
-    expect(state.nameTransform).not.toBe('none');
+    expect(state.height, 'the runway returns once motion is allowed').toBeGreaterThan(viewport.height * 2);
+    expect(state.stagePosition).toBe('sticky');
+    expect(state.live).toBe('true');
+    expect(state.control).toBe('Skip intro');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await scrollTo(page, 0);
+    await page.waitForTimeout(300);
     state = await read();
-    expect(state.fold).toBe(0);
-    expect(state.openingPosition).not.toBe('sticky');
-    expect(state.nameTransform).toBe('none');
+    expect(state.height).toBe(Math.max(560, viewport.height));
+    expect(state.stagePosition).not.toBe('sticky');
+    expect(state.live).toBe('static');
   });
 
   test('desktop: tablet widths keep both employer names inside the viewport with their entry controls', async ({ page }, testInfo) => {
@@ -586,14 +710,23 @@ test.describe('opening', () => {
     expect(header.clearance, 'anchor clearance is derived from the real header height').toBeGreaterThanOrEqual(header.height);
   });
 
-  test('phones: the opening scrolls away naturally instead of pinning', async ({ page }, testInfo) => {
+  test('phones: without a live scene the one-viewport entrance scrolls away naturally; with one, the stage pins for the fall', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'mobile', 'narrow');
-    await gotoAndSettle(page, '/?intro=skip');
+    await gotoAndSettle(page, '/?intro=skip&webgl=off');
+    await expect(scene(page)).toHaveAttribute('data-render-state', 'fallback');
     await scrollTo(page, 200);
     await page.waitForTimeout(200);
     const box = await requireBox(page.locator('section#opening'));
     expect(Math.round(box.y)).toBe(-200);
     expect(await page.locator('h1#name').evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+
+    await gotoAndSettle(page, '/?intro=skip');
+    const state = await waitForRenderState(page, SETTLED_RENDER_STATES);
+    test.skip(state !== 'ready', 'the fall needs the live scene');
+    await scrollTo(page, 200);
+    await page.waitForTimeout(250);
+    expect(Math.round((await requireBox(page.locator('.opening__stage'))).y), 'the stage is pinned while the fall runs').toBe(0);
+    await expect(htmlRoot(page)).toHaveAttribute('data-intro-stage', 'fall');
   });
 
   test('default load and a full scroll produce no console errors or failed requests', async ({ page }, testInfo) => {
