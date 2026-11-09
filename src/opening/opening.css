@@ -66,32 +66,6 @@
   z-index: 1;
 }
 
-/* Opening region. Transparent, so the scene shows through only here. It is
-   one full viewport, measured at the largest viewport size, so the first
-   chapter never shows at rest: when phone browser chrome collapses and the
-   viewport grows, the newly visible band is the opening's own quiet lower
-   margin rather than a preview of the plum surface. Short screens keep a
-   floor so the name and the lines never collide. */
-.opening {
-  position: relative;
-  z-index: 0;
-  height: max(560px, 100vh);
-  height: max(560px, 100lvh);
-}
-
-/* Desktop handoff: the opening pins while the first chapter rises over it.
-   The pin is itself scroll-driven motion, so under reduced motion the opening
-   scrolls away like any other section and is never hidden. */
-@media (min-width: 768px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
-  .opening {
-    position: sticky;
-    top: 0;
-  }
-  html[data-handoff='done'] .opening {
-    visibility: hidden;
-  }
-}
-
 .scene {
   position: fixed;
   inset: 0;
@@ -131,91 +105,12 @@
   opacity: calc(1 - var(--fold, 0));
 }
 
-.opening__identity {
-  position: absolute;
-  left: calc(var(--gutter) + 4px);
-  top: 100px;
-  max-width: 420px;
-  font-size: var(--body-size);
-  line-height: 1.5;
-  color: var(--paper);
-}
-
-.opening__name {
-  position: absolute;
-  left: var(--gutter);
-  bottom: 56px;
-  margin: 0;
-  font-family: var(--display);
-  font-weight: 900;
-  font-size: var(--name-size);
-  line-height: var(--name-leading);
-  letter-spacing: -0.005em;
-  text-transform: uppercase;
-  color: var(--paper);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  /* Trim the glyph box so the rectangular mass sits exactly on its baseline. */
-  margin-left: -0.025em;
-}
-.opening__name span {
-  display: block;
-}
-
-/* The identity plane recedes ahead of the chapter. The chapter's edge rises
-   from the bottom of the viewport, 56px under the name's baseline at rest, so
-   the name and the lines lift at nearly the scroll speed while the name
-   shrinks toward its baseline: the edge rides under the baseline and never
-   cuts through the glyphs before the name has faded. The lines fade first,
-   the name from the middle of the handoff, and the letters turn and travel
-   away in between.
-   The chapter title is the first threshold (see chapters.css), driven by the
-   chapter's own takeover rather than the handoff. Scroll-controlled, so it is
-   switched off under reduced motion and on phones, where the opening scrolls. */
-@media (min-width: 768px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
-  .opening__name {
-    transform-origin: left bottom;
-    transform: translateY(calc(var(--handoff-px, 0px) * -0.92)) scale(calc(1 - var(--handoff, 0) * 0.42));
-    opacity: calc(1 - max(0, (var(--handoff, 0) - 0.45)) / 0.28);
-  }
-  .opening__identity {
-    transform: translateY(calc(var(--handoff-px, 0px) * -0.92));
-    opacity: calc(1 - max(0, (var(--handoff, 0) - 0.06)) / 0.3);
-  }
-}
-
 @media (max-width: 767px) {
   .site-header {
     padding-top: 16px;
   }
   .site-nav__list {
     gap: 14px;
-  }
-  .opening {
-    height: max(640px, 100vh);
-    height: max(640px, 100lvh);
-  }
-  .opening__identity {
-    top: 282px;
-    left: var(--gutter);
-    max-width: 300px;
-    font-size: var(--small-size);
-    line-height: 1.5;
-  }
-  .opening__name {
-    bottom: auto;
-    top: 96px;
-  }
-}
-
-@media (max-width: 359px) {
-  :root {
-    --name-size: 82px;
-  }
-  /* The smaller name ends sooner, so the identity lines follow it and stay clear of the fold. */
-  .opening__identity {
-    top: 250px;
   }
 }
 
@@ -262,33 +157,6 @@
 }
 .laptop-control:focus-visible {
   box-shadow: var(--focus);
-}
-
-/* The hint under the laptop: on desktop at the right gutter below the object,
-   receding with the identity plane during the handoff and hidden with the
-   opening once covered; on phones in the quiet lower margin under the machine. */
-.opening__hint {
-  position: absolute;
-  right: var(--gutter);
-  bottom: 64px;
-  margin: 0;
-  color: var(--paper-dim);
-  pointer-events: none;
-}
-@media (min-width: 768px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
-  .opening__hint {
-    transform: translateY(calc(var(--handoff-px, 0px) * -0.92));
-    opacity: calc(1 - max(0, (var(--handoff, 0) - 0.06)) / 0.3);
-  }
-}
-@media (max-width: 767px) {
-  .opening__hint {
-    right: auto;
-    left: 50%;
-    bottom: 22px;
-    transform: translateX(-50%);
-    white-space: nowrap;
-  }
 }
 
 /* On a world the header has no field of its own: the name and the one Back

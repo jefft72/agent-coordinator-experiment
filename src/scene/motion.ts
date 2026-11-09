@@ -1,4 +1,4 @@
-import { clampPitch } from './laptop';
+import { BODY, clampPitch, type Pose } from './laptop';
 
 /**
  * One shared motion state for the whole page.
@@ -21,8 +21,26 @@ export interface MotionState {
   reducedMotion: boolean;
   /** False once the opening has been covered; the scene stops rendering until the reader returns. */
   active: boolean;
+  /** Progress through the introduction, 0 at rest to 1 where the page takes over. Driven by scroll. */
+  intro: number;
+  /**
+   * The introduction's authored pose for the machine. While active, the laptop
+   * mesh applies this root pose and hinge instead of its own framing, so one
+   * writer owns the object and the two never fight.
+   */
+  cinematic: CinematicPose;
   /** Bumped by every scroll, pointer, rotation, or preference write so the demand renderer knows a frame is owed. */
   version: number;
+}
+
+export interface CinematicPose {
+  active: boolean;
+  /** World pose of the laptop group. */
+  root: Pose;
+  /** Opening angle between the deck and the lid, degrees; 0 is shut. */
+  openAngle: number;
+  /** The hinge pivot's offsets in the laptop frame. */
+  hinge: { y: number; z: number };
 }
 
 export const motion: MotionState = {
@@ -33,6 +51,13 @@ export const motion: MotionState = {
   pointer: { x: 0, y: 0, active: false },
   reducedMotion: false,
   active: true,
+  intro: 0,
+  cinematic: {
+    active: false,
+    root: { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
+    openAngle: BODY.openAngle,
+    hinge: { y: BODY.hinge.lift, z: -BODY.depth / 2 + BODY.hinge.setback },
+  },
   version: 0,
 };
 

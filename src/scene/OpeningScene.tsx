@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ACESFilmicToneMapping, PerspectiveCamera, SRGBColorSpace } from 'three';
-import { LaptopMesh } from './LaptopMesh';
-import { layoutFor } from './laptop';
+import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
+import { IntroScene } from '../intro/IntroScene';
 import { createEnvironment } from './environment';
 
 export interface OpeningSceneProps {
@@ -44,21 +43,6 @@ function SceneContent({ onFirstFrame, onFail }: OpeningSceneProps) {
     return () => canvas.removeEventListener('webglcontextlost', lost);
   }, [get, onFail]);
 
-  // The camera sits at the origin looking down -z; the laptop is posed in
-  // front of it, so only the field of view changes per layout.
-  useEffect(() => {
-    const { camera } = get();
-    if (camera instanceof PerspectiveCamera) {
-      camera.position.set(0, 0, 0);
-      camera.rotation.set(0, 0, 0);
-      camera.fov = layoutFor(compact).fov;
-      camera.near = 0.5;
-      camera.far = 60;
-      camera.updateProjectionMatrix();
-    }
-    invalidate();
-  }, [get, compact, invalidate]);
-
   useFrame((state) => {
     const r = refs.current;
     if (!r.firstFrameSent && r.envFrame >= 0 && state.gl.info.render.frame > r.envFrame) {
@@ -67,7 +51,7 @@ function SceneContent({ onFirstFrame, onFail }: OpeningSceneProps) {
     }
   });
 
-  return <LaptopMesh />;
+  return <IntroScene compact={compact} />;
 }
 
 /** The error boundary sits above the lazy import in SceneHost, so a failed chunk or render is caught there. */
@@ -86,7 +70,7 @@ export default function OpeningScene({ onFirstFrame, onFail }: OpeningSceneProps
         toneMappingExposure: 1.0,
         outputColorSpace: SRGBColorSpace,
       }}
-      camera={{ fov: 32, near: 0.5, far: 60, position: [0, 0, 0] }}
+      camera={{ fov: 36, near: 0.05, far: 400, position: [0, 4, 4] }}
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
     >
       <SceneContent onFirstFrame={onFirstFrame} onFail={onFail} />

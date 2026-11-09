@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { useMediaQuery } from '../lib/useMediaQuery';
-import { DRAG_SWEEP, PITCH_RANGE, PITCH_STEP, YAW_STEP, interactionBounds, layoutFor, nearestFront } from '../scene/laptop';
+import { restBounds } from '../intro/intro-path';
+import { DRAG_SWEEP, PITCH_RANGE, PITCH_STEP, YAW_STEP, nearestFront } from '../scene/laptop';
 import { motion, setLaptopPose } from '../scene/motion';
 
 /** A touch must travel this far mostly sideways before it is a drag; a mostly vertical touch stays native page scroll. */
@@ -39,9 +39,9 @@ function intersects(a: Rect, b: Rect): boolean {
  * edge that loses the least area: on desktop the name takes a strip off
  * the left, on phones the identity lines take a strip off the top.
  */
-function measureRegion(compact: boolean, opening: HTMLElement): Rect | null {
+function measureRegion(opening: HTMLElement): Rect | null {
   const viewport = readViewport();
-  const envelope = interactionBounds(layoutFor(compact), viewport);
+  const envelope = restBounds(viewport);
   const headerHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 0;
   const region: Rect = {
     left: Math.max(GUTTER_PX, envelope.left * viewport.width),
@@ -90,7 +90,6 @@ function readViewport() {
  * is. Arrow keys turn and tilt in steps and Home eases back to the front.
  */
 export function LaptopControl() {
-  const compact = useMediaQuery('(max-width: 767px)');
   const [region, setRegion] = useState<Rect | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<Drag | null>(null);
@@ -102,7 +101,7 @@ export function LaptopControl() {
     const measure = () => {
       frame = 0;
       const opening = elementRef.current?.closest<HTMLElement>('.opening');
-      if (opening) setRegion(measureRegion(compact, opening));
+      if (opening) setRegion(measureRegion(opening));
     };
     const schedule = () => {
       if (!disposed && !frame) frame = window.requestAnimationFrame(measure);
@@ -117,7 +116,7 @@ export function LaptopControl() {
       window.cancelAnimationFrame(frame);
       window.removeEventListener('resize', schedule);
     };
-  }, [compact]);
+  }, []);
 
   const begin = (event: ReactPointerEvent<HTMLDivElement>, drag: Drag) => {
     drag.active = true;
@@ -221,7 +220,7 @@ export function LaptopControl() {
         data-dragging={dragging ? 'true' : 'false'}
         role="application"
         tabIndex={0}
-        aria-label="Open laptop with its sticker-covered lid"
+        aria-label="Closed laptop with its sticker-covered lid"
         aria-describedby="laptop-hint"
         style={style}
         onPointerDown={onPointerDown}

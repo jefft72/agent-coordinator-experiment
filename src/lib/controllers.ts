@@ -1,3 +1,4 @@
+import { stageFor } from '../intro/intro-path';
 import { FOLD_END, FOLD_START, motion, touchMotion } from '../scene/motion';
 
 function clamp01(v: number): number {
@@ -52,6 +53,7 @@ export function installMotionControllers(): () => void {
     const progress = clamp01(y / end);
     const fold = motion.reducedMotion ? 0 : easeInOut(clamp01((progress - FOLD_START) / (FOLD_END - FOLD_START)));
     motion.fold = fold;
+    motion.intro = progress;
     motion.active = progress < 1;
     root.style.setProperty('--handoff', progress.toFixed(4));
     root.style.setProperty('--handoff-px', `${Math.round(Math.min(y, end))}px`);
@@ -61,6 +63,10 @@ export function installMotionControllers(): () => void {
       lastState = state;
       root.dataset.handoff = state;
     }
+    // The introduction's stage is derived here, from the scroll itself, so the page's first section is released
+    // at the endpoint even though the scene stops rendering there.
+    const stage = motion.reducedMotion ? 'rest' : stageFor(progress);
+    if (root.dataset.introStage !== stage) root.dataset.introStage = stage;
     publishActive();
     touchMotion();
   };
@@ -110,6 +116,7 @@ export function installMotionControllers(): () => void {
     reduced.removeEventListener('change', onReduced);
     window.removeEventListener('jt:route', onScroll);
     delete root.dataset.handoff;
+    delete root.dataset.introStage;
     root.style.removeProperty('--handoff');
     root.style.removeProperty('--handoff-px');
     root.style.removeProperty('--fold');

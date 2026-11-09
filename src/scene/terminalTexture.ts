@@ -29,6 +29,43 @@ import {
  */
 export const TERMINAL_TEXTURE = { width: 2048, height: Math.round(2048 / screenAspect()) };
 
+export interface TerminalLayout {
+  notchH: number;
+  notchW: number;
+  margin: number;
+  /** The glass window: position, size, and corner radius on the canvas. */
+  win: { x: number; y: number; w: number; h: number; r: number };
+  titleH: number;
+  tmuxH: number;
+}
+
+/**
+ * The window's frame on a canvas of the given size: the notch, the margin,
+ * the glass window under the notch, and the title and tmux bar heights. The
+ * painter lays the panes out from this, and the introduction reads the editor
+ * pane's rectangle from it, so the two can never disagree about where the
+ * pane is.
+ */
+export function terminalLayout(W: number, H: number): TerminalLayout {
+  const notchH = Math.round(H * 0.047), notchW = Math.round(W * 0.132);
+  const margin = Math.round(W * 0.02);
+  const win = { x: margin, y: notchH + Math.round(H * 0.012), w: W - 2 * margin, h: 0, r: 18 };
+  win.h = H - win.y - margin;
+  return { notchH, notchW, margin, win, titleH: 46, tmuxH: 37 };
+}
+
+/**
+ * The editor pane (the left half of the window under the title bar, above
+ * the tmux bar) as fractions of the screen: u from the left, v from the top.
+ */
+export function editorPaneRect(W: number = TERMINAL_TEXTURE.width, H: number = TERMINAL_TEXTURE.height): { u0: number; v0: number; u1: number; v1: number } {
+  const { win, titleH, tmuxH } = terminalLayout(W, H);
+  const panesY = win.y + titleH;
+  const panesH = win.h - titleH - tmuxH;
+  const leftW = Math.round(win.w / 2);
+  return { u0: win.x / W, v0: panesY / H, u1: (win.x + leftW) / W, v1: (panesY + panesH) / H };
+}
+
 /** The font the source used for the terminal only; served locally under the SIL OFL. */
 const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 const FONT_FACES = ['400 32px "JetBrains Mono"', '700 32px "JetBrains Mono"', 'italic 400 32px "JetBrains Mono"'];
@@ -154,15 +191,12 @@ export function createTerminalPainter(onAssets: () => void): TerminalPainter {
 
     // The display: wallpaper edge to edge, the notch cut into the top margin.
     paintWallpaper(ctx, wallpaper, W, H);
-    const notchH = Math.round(H * 0.047), notchW = Math.round(W * 0.132);
+    const { notchH, notchW, win, titleH, tmuxH } = terminalLayout(W, H);
     ctx.fillStyle = '#050607';
     roundRectPath(ctx, (W - notchW) / 2, -20, notchW, notchH + 20, 22);
     ctx.fill();
 
     // The glass window: the wallpaper blurred and darkened behind it, as the source's backdrop filter did.
-    const margin = Math.round(W * 0.02);
-    const win = { x: margin, y: notchH + Math.round(H * 0.012), w: W - 2 * margin, h: 0, r: 18 };
-    win.h = H - win.y - margin;
     ctx.save();
     roundRectPath(ctx, win.x, win.y, win.w, win.h, win.r);
     ctx.clip();
@@ -175,7 +209,6 @@ export function createTerminalPainter(onAssets: () => void): TerminalPainter {
 
     const F = 24; // base type size on the 2048 px canvas; the source scaled its terminal type with the viewport.
     const small = 19;
-    const titleH = 46, tmuxH = 37;
 
     // Title bar.
     ctx.save();

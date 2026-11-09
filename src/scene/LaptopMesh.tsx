@@ -33,6 +33,7 @@ import { motion } from './motion';
 import { TERMINAL_INTERVAL_MS, TERMINAL_STATES } from './terminalSpec';
 import { createTerminalPainter, type TerminalPainter } from './terminalTexture';
 
+const DEG = Math.PI / 180;
 const ASSETS_MARK_START = `${ASSETS_MEASURE}:start`;
 const ASSETS_MARK_END = `${ASSETS_MEASURE}:end`;
 
@@ -541,6 +542,15 @@ export function LaptopMesh() {
     const group = groupRef.current;
     const hinge = hingeRef.current;
     if (!state || !group || !hinge || !motion.active) return;
+    if (motion.cinematic.active) {
+      // The introduction owns the object: its root pose, its hinge pivot, and the lid's angle.
+      const c = motion.cinematic;
+      applyPose(group, c.root);
+      hinge.position.set(0, c.hinge.y, c.hinge.z);
+      hinge.rotation.set(-(c.openAngle - 90) * DEG, 0, 0);
+      state.settled = true;
+      return;
+    }
     const dt = Math.min(delta, 1 / 30);
     const reduced = motion.reducedMotion;
     const pointerX = !reduced && motion.pointer.active ? motion.pointer.x : 0;
