@@ -27,7 +27,7 @@ export default function App() {
 
   return (
     <>
-      <a className="skip-link" href="#hackathons">
+      <a className="skip-link" href="#experience">
         Skip to the work
       </a>
       <span id="top" className="visually-hidden" aria-hidden="true" />
@@ -36,9 +36,9 @@ export default function App() {
       <main id="main" className="page">
         <Intro />
         <div className="intro-destination">
-          <Hackathons />
+          <Experience />
         </div>
-        <Experience />
+        <Hackathons />
         <Ventures />
         <About />
       </main>

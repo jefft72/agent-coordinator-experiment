@@ -11,7 +11,7 @@ export interface ContributionTabsProps {
 }
 
 /**
- * The labelled controls that reveal one part of Jeffrey's work in a reserved
+ * The labelled controls that explain one part of a project in a reserved
  * area: a tablist with roving focus, arrow keys, Home, and End. The first
  * contribution is shown on load, so the area never reads empty, and the
  * award, summary, and proof links of the article stay outside it.
@@ -46,7 +46,7 @@ export function ContributionTabs({ project, contributions, onSelect, className }
   const current = contributions[selected];
   return (
     <div className={className ? `contrib ${className}` : 'contrib'} data-testid={`contributions-${project}`}>
-      <div className="contrib__list" role="tablist" aria-label="Jeffrey’s work on this project">
+      <div className="contrib__list" role="tablist" aria-label="Explore the project">
         {contributions.map((contribution, index) => {
           const on = index === selected;
           return (

@@ -54,14 +54,14 @@ test.describe('opening', () => {
     const rest = await page.evaluate(() => ({
       scrollY: window.scrollY,
       openingBottom: document.getElementById('opening')!.getBoundingClientRect().bottom,
-      galleryTop: document.getElementById('hackathons')!.getBoundingClientRect().top,
-      headingTop: document.getElementById('hackathons-heading')!.getBoundingClientRect().top,
+      galleryTop: document.getElementById('experience')!.getBoundingClientRect().top,
+      headingTop: document.getElementById('experience-heading')!.getBoundingClientRect().top,
       nameBottom: document.getElementById('name')!.getBoundingClientRect().bottom,
     }));
     expect(rest.scrollY).toBe(0);
     expect(rest.openingBottom, 'the opening reaches the bottom of the viewport').toBeGreaterThanOrEqual(viewport.height);
     expect(rest.galleryTop, 'the gallery starts below the first viewport').toBeGreaterThanOrEqual(viewport.height);
-    expect(rest.headingTop, 'the Hackathons heading is below the first viewport').toBeGreaterThanOrEqual(viewport.height);
+    expect(rest.headingTop, 'the Experience heading is below the first viewport').toBeGreaterThanOrEqual(viewport.height);
     expect(rest.nameBottom, 'the name sits inside the first screen').toBeLessThanOrEqual(viewport.height);
 
     // The two wins carry their exact awards and proof in the gallery itself.
@@ -164,7 +164,7 @@ test.describe('opening', () => {
     expect(await openingHeight(page), 'no scroll runway without a live scene').toBe(Math.max(560, viewport.height));
     const enter = page.getByTestId('skip-opening');
     await expect(enter).toHaveText('Enter the site');
-    await expect(enter).toHaveAttribute('href', '#hackathons');
+    await expect(enter).toHaveAttribute('href', '#experience');
 
     // The poster follows the same orientation state as the scene: a half turn by keyboard still shows the stickers (the
     // lid stays shut), and Home comes back to the front.
@@ -180,10 +180,10 @@ test.describe('opening', () => {
 
     await enter.click();
     await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'done');
-    const gallery = await requireBox(page.locator('section#hackathons'));
+    const gallery = await requireBox(page.locator('section#experience'));
     expect(Math.round(gallery.y)).toBe(0);
-    expect(await page.locator('section#hackathons').evaluate((el) => getComputedStyle(el).transform)).toBe('none');
-    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    expect(await page.locator('section#experience').evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+    await expect(page.locator('h2#experience-heading')).toBeVisible();
   });
 
   /** The region keeps a gutter from the header, the viewport edges, the name, and the identity lines, and still spans most of the object. */
@@ -420,7 +420,7 @@ test.describe('opening', () => {
     await expect(htmlRoot(page)).not.toHaveAttribute('data-terminal-scene', '0', { timeout: TERMINAL_INTERVAL_MS + 1_500 });
   });
 
-  test('keyboard reaches the nav links in order and Enter on Hackathons scrolls to the heading', async ({ page }) => {
+  test('keyboard reaches the nav links in order and Enter on Experience scrolls to the heading', async ({ page }) => {
     await gotoAndSettle(page, '/?intro=skip');
 
     const expected: string[] = nav.map((item) => item.href);
@@ -434,9 +434,9 @@ test.describe('opening', () => {
     }
     expect(reached, `tab sequence was: ${seen.join(' > ')}`).toEqual(expected);
 
-    expect(await shiftTabUntilHref(page, '#hackathons'), 'Shift+Tab should return to the Hackathons link').toBe(true);
+    expect(await shiftTabUntilHref(page, '#experience'), 'Shift+Tab should return to the Experience link').toBe(true);
     await page.keyboard.press('Enter');
-    await expectInViewport(page.locator('h2#hackathons-heading'));
+    await expectInViewport(page.locator('h2#experience-heading'));
   });
 
   test('the introduction: the stage pins for the fall, the gallery appears inside the pane and becomes the page at the end, and the way back rebuilds the rest', async ({ page }, testInfo) => {
@@ -477,7 +477,7 @@ test.describe('opening', () => {
     expect(inPane.width).toBeLessThan(viewport.width * 0.9);
     expect(Math.abs(inPane.x + inPane.width / 2 - viewport.width / 2), 'centred horizontally').toBeLessThan(4);
     expect(inPane.y).toBeGreaterThan(0);
-    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    await expect(page.locator('h2#experience-heading')).toBeVisible();
     await scrollTo(page, Math.round(end * 0.96));
     await page.waitForTimeout(300);
     const nearEnd = await rect();
@@ -494,7 +494,7 @@ test.describe('opening', () => {
     expect(landed.transform).toBe('none');
     await expect(scene(page)).toHaveAttribute('data-active', 'false');
     expect(await page.locator('section#opening').evaluate((el) => getComputedStyle(el).visibility)).toBe('hidden');
-    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    await expect(page.locator('h2#experience-heading')).toBeVisible();
     await expect(page.getByTestId('skip-opening')).toBeHidden();
 
     // Back up: the same points rebuild the same world, and the rest is the rest again.
@@ -511,7 +511,7 @@ test.describe('opening', () => {
     testInfo.annotations.push({ type: 'intro-height', description: String(end) });
   });
 
-  test('Skip intro reaches the gallery landing at once, from the keyboard, with focus on the section and no replay on the way back', async ({ page }) => {
+  test('Skip intro reaches Experience at once, from the keyboard, with focus on the section and no replay on the way back', async ({ page }) => {
     await gotoAndSettle(page, '/?intro=skip');
     await waitForRenderState(page, SETTLED_RENDER_STATES);
     const skip = page.getByTestId('skip-opening');
@@ -521,14 +521,14 @@ test.describe('opening', () => {
     await page.keyboard.press('Enter');
     await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'done');
     expect(await scrollY(page)).toBe(await openingHeight(page));
-    expect(await page.evaluate(() => document.activeElement?.id)).toBe('hackathons');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('experience');
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
-    const gallery = await requireBox(page.locator('section#hackathons'));
+    const gallery = await requireBox(page.locator('section#experience'));
     expect([Math.round(gallery.x) + 0, Math.round(gallery.y) + 0, Math.round(gallery.width)]).toEqual([0, 0, viewport.width]);
-    // Nothing invisible sits over the landing: the gallery's own control is what the pointer finds.
-    const enter = await requireBox(page.locator('.hack__index a[href="#project-animalabs"]'));
-    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? '', [enter.x + enter.width / 2, enter.y + enter.height / 2]);
-    expect(hit).toBe('#project-animalabs');
+    // The intro leaves no invisible overlay over the first chapter's heading.
+    const heading = await requireBox(page.locator('#experience-heading'));
+    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('h2')?.id ?? '', [heading.x + heading.width / 2, heading.y + heading.height / 2]);
+    expect(hit).toBe('experience-heading');
     await expect(skip).toBeHidden();
   });
 
@@ -553,9 +553,9 @@ test.describe('opening', () => {
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
     expect(await openingHeight(page), 'the runway collapses to one viewport').toBe(Math.max(560, viewport.height));
     // The reader who was mid-fall is placed at the first section, which is the plain page again.
-    const gallery = await page.locator('section#hackathons').evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), visibility: getComputedStyle(el).visibility, transform: getComputedStyle(el).transform }));
+    const gallery = await page.locator('section#experience').evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), visibility: getComputedStyle(el).visibility, transform: getComputedStyle(el).transform }));
     expect(gallery).toEqual({ top: 0, visibility: 'visible', transform: 'none' });
-    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    await expect(page.locator('h2#experience-heading')).toBeVisible();
     await scrollTo(page, 0);
     await page.waitForTimeout(300);
     await expect(page.getByTestId('scene-fallback')).toBeVisible();
@@ -613,7 +613,7 @@ test.describe('opening', () => {
     await enter.focus();
     await page.keyboard.press('Enter');
     await expect(htmlRoot(page)).toHaveAttribute('data-handoff', 'done');
-    await expect(page.locator('h2#hackathons-heading')).toBeVisible();
+    await expect(page.locator('h2#experience-heading')).toBeVisible();
     await scrollTo(page, (await openingHeight(page)) + 600);
     await page.waitForTimeout(300);
     expect(await page.locator('section#opening').evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
@@ -621,7 +621,7 @@ test.describe('opening', () => {
     const motion = await page.evaluate(() => {
       const nodes = Array.from(
         document.querySelectorAll<HTMLElement>(
-          '#hackathons, #experience, #ventures, #about, #hackathons h2, #ventures h2, .experience__rail, .experience__head',
+          '#experience, #hackathons, #ventures, #about, #experience h2, #hackathons h2, #ventures h2, .experience__rail, .experience__head',
         ),
       );
       return nodes
@@ -792,7 +792,7 @@ test.describe('opening', () => {
     await gotoAndSettle(page, '/?intro=skip');
     const rest = await page.evaluate(() => ({
       openingBottom: document.getElementById('opening')!.getBoundingClientRect().bottom,
-      chapterTop: document.getElementById('hackathons')!.getBoundingClientRect().top,
+      chapterTop: document.getElementById('experience')!.getBoundingClientRect().top,
       nameBottom: document.getElementById('name')!.getBoundingClientRect().bottom,
       identityBottom: document.querySelector('[data-testid="identity"]')!.getBoundingClientRect().bottom,
       nameTop: document.getElementById('name')!.getBoundingClientRect().top,
@@ -803,7 +803,7 @@ test.describe('opening', () => {
     expect(rest.identityBottom, 'the lines stay above the name').toBeLessThan(rest.nameTop);
   });
 
-  test('mobile: the name fits, Hackathons follows it, and both awards read in sequence', async ({ page }, testInfo) => {
+  test('mobile: the name fits, Experience follows it, and both awards read in sequence', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'mobile');
     await gotoAndSettle(page, '/?intro=skip');
 
@@ -812,8 +812,8 @@ test.describe('opening', () => {
     const nameBox = await requireBox(name);
     expect(nameBox.width, 'h1#name width').toBeLessThan(390);
 
-    const headingBox = await requireBox(page.locator('h2#hackathons-heading'));
-    expect(headingBox.y, 'the Hackathons heading should sit below the name').toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+    const headingBox = await requireBox(page.locator('h2#experience-heading'));
+    expect(headingBox.y, 'the Experience heading should sit below the name').toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
 
     const panel = article(page, 'animalabs');
     await scrollIntoView(panel);

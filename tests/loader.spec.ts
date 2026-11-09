@@ -115,12 +115,12 @@ test.describe('loader', () => {
     await expect(scene(page).locator('[data-testid="scene-fallback"]')).toBeVisible();
     await expect(intro(page)).toBeHidden();
     await expect(page.locator('h1#name')).toBeVisible();
-    // The opening still fills the first viewport, and Hackathons is reachable by scrolling.
+    // The opening still fills the first viewport, and Experience is reachable by scrolling.
     const viewport = page.viewportSize() ?? { width: 0, height: 0 };
-    const galleryTop = (await page.locator('section#hackathons').boundingBox())?.y ?? 0;
+    const galleryTop = (await page.locator('section#experience').boundingBox())?.y ?? 0;
     expect(galleryTop, 'no scene peeks into the first viewport').toBeGreaterThanOrEqual(viewport.height);
-    await page.locator('#hackathons').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-    await expectInViewport(page.locator('h2#hackathons-heading'));
+    await page.locator('#experience').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await expectInViewport(page.locator('h2#experience-heading'));
   });
 
   test('a returning visit bypasses the intro', async ({ page }) => {
@@ -132,9 +132,9 @@ test.describe('loader', () => {
   });
 
   test('a hash link bypasses the intro and lands the heading below the header', async ({ page }) => {
-    await page.goto('/#hackathons');
+    await page.goto('/#experience');
     await expect(htmlRoot(page)).toHaveAttribute('data-load-state', 'bypassed');
-    await expectAnchorPlaced(page, 'hackathons');
+    await expectAnchorPlaced(page, 'experience');
   });
 
   test('a legacy project link bypasses the intro and lands on its restored project', async ({ page }) => {

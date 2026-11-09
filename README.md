@@ -1,11 +1,11 @@
 # Jeffrey Tseng, portfolio
 
 A static site built with React, TypeScript, and Vite.
-The page is one native document: a laptop entrance, then Hackathons, Experience, Ventures, and About with Contact.
+The page is one native document: a laptop entrance, then Experience, Hackathons, Ventures, and About with Contact.
 The entrance shows Jeffrey's closed silver 2021 MacBook Pro with his actual photographed stickers, built from standard three.js geometry and rendered with react-three-fiber.
 Three viewport heights of native scrolling carry the machine through sparse space, accelerated light streaks, and a deep structure of nested frames and perpendicular passages.
-The real lid opens, the camera approaches the Cornflower Glass WezTerm, tmux, and Neovim setup from the previous landing page, and its editor pane becomes the live Hackathons chapter.
-The destination restores the original chapter design and interactions from the accepted a201498 checkpoint.
+The real lid opens, the camera approaches the Cornflower Glass WezTerm, tmux, and Neovim setup from the previous landing page, and its editor pane becomes the live Experience chapter.
+The destination uses the original chapter design and interactions from the accepted a201498 checkpoint, with Experience preceding Hackathons.
 Scrolling upward reverses the same journey, and the laptop can be dragged or turned with the keyboard at rest.
 Every fact, link, and project detail lives in semantic HTML and remains available without WebGL, with reduced motion, and on a keyboard.
 
@@ -59,7 +59,7 @@ Every action in the workflow is pinned to a release commit SHA with the version 
 
 ## Real controls
 
-- Skip intro moves directly to the live Hackathons landing and focuses it.
+- Skip intro moves directly to the live Experience landing and focuses it.
 - The loader waits for critical fonts and a drawable scene, with a bounded deadline.
   Its `intro=skip` query skips the loader, not the scroll journey.
 - Native scrolling determines the camera, laptop, hinge, light-streak envelope, and screen projection.
@@ -72,7 +72,7 @@ Every action in the workflow is pinned to a release commit SHA with the version 
 - Reduced motion and a confirmed WebGL failure use a one-viewport entrance with an Enter control.
   A pending live scene reserves its full runway before paint, preventing late asset loading from shifting navigation targets.
   Visible context loss releases the destination, while a suspended context is rebuilt when the scene is needed again.
-- The live Hackathons chapter is projected through a dedicated wrapper into the terminal pane.
+- The live Experience chapter is projected through a dedicated wrapper into the terminal pane.
   During projection, its reveal tracker uses the natural destination layout so chapter animations cannot feed back into the screen transform.
   At the crossing, the projection becomes the ordinary page without a duplicated hero or a screenshot replacement.
 - AnimaLabs and OpenCraft each have keyboard-accessible contribution tabs that update their explanatory panel and highlight the corresponding flow steps.

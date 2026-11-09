@@ -12,14 +12,16 @@ export interface MediaProps {
 export function Media({ item, eager = false, className }: MediaProps) {
   return (
     <figure className={className ? `media ${className}` : 'media'}>
-      <img
-        src={withBase(item.src)}
-        alt={item.alt}
-        width={item.width}
-        height={item.height}
-        loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
-      />
+      <div className="media__image">
+        <img
+          src={withBase(item.src)}
+          alt={item.alt}
+          width={item.width}
+          height={item.height}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+        />
+      </div>
       <figcaption>{item.caption}</figcaption>
     </figure>
   );

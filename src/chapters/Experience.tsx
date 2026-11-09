@@ -7,7 +7,7 @@ import { ContributionBlocks } from './Contributions';
 import { Media } from './Media';
 import './experience.css';
 
-const chapter = chapters.find((entry) => entry.id === 'experience') ?? chapters[1];
+const chapter = chapters.find((entry) => entry.id === 'experience') ?? chapters[0];
 
 /**
  * Where a project's figures sit: beside the named contribution block in the
@@ -17,7 +17,7 @@ const chapter = chapters.find((entry) => entry.id === 'experience') ?? chapters[
 const FIGURES_BESIDE: Partial<Record<ProjectId, string>> = { judi: 'claims' };
 
 /**
- * 02 / Experience: the light surface takes over from the forest with the
+ * 01 / Experience: the light surface enters from the laptop with the
  * title and the first role arriving together, then two long-form articles.
  * Each article is a narrow employer rail (sticky on desktop) beside a wide
  * reading field that carries the engineering scope. The rail is also the

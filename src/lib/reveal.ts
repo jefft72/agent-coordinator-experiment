@@ -106,11 +106,16 @@ export function installRevealTracker(): () => void {
     // as the destination viewport at arrival. Measuring projected bounds would
     // advance its own animations as the screen grows and cause a feedback loop.
     const root = document.documentElement;
-    const landing = root.dataset.introLive === 'true' && root.dataset.introStage === 'pane' ? document.getElementById('hackathons') : null;
+    const landing = root.dataset.introLive === 'true' && root.dataset.introStage === 'pane' ? document.getElementById('experience') : null;
     const landingTop = landing ? documentTop(landing) : 0;
-    const bounds = (element: HTMLElement) => landing
-      ? { top: documentTop(element) - landingTop, height: element.offsetHeight }
-      : element.getBoundingClientRect();
+    // Measure layout, not the translate applied by the reveal itself.
+    // Otherwise the animation feeds back into its next measurement, including
+    // when the laptop projection releases the same chapter into the document.
+    const origin = landing ? landingTop : window.scrollY;
+    const bounds = (element: HTMLElement) => ({
+      top: documentTop(element) - origin,
+      height: element.offsetHeight,
+    });
     for (const element of reveals) {
       const linear = progressFor(bounds(element).top, vh, readSpan(element, REVEAL_SPAN));
       const state = revealState(linear);

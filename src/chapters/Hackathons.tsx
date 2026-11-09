@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { chapters, hackathonProjects } from '../content/site';
 import type { Contribution, Project } from '../content/types';
 import { ChapterEntry } from './ChapterEntry';
@@ -9,7 +9,7 @@ import { Media } from './Media';
 import './chapters.css';
 import './hackathons.css';
 
-const chapter = chapters[0];
+const chapter = chapters.find((entry) => entry.id === 'hackathons')!;
 
 /** The award block: event, exact titles with their outcome, and the proof link. */
 function AwardBlock({ project }: { project: Project }) {
@@ -43,7 +43,7 @@ interface SpreadProps {
 /**
  * One authored spread: the title and award enter from the text side, the real
  * media holds the other side at its real aspect ratio, the contribution
- * controls reveal Jeffrey's work in a reserved area, and the selected
+ * controls explain project features in a reserved area, and the selected
  * contribution highlights its steps in the labelled flow under the media.
  * Everything is in document order, so the article reads completely without
  * the controls.
@@ -115,7 +115,7 @@ function Spread({ project, media, zone, surface, eager = false }: SpreadProps) {
 }
 
 /**
- * Chapter 01. The entry names both projects and both verified wins at once;
+ * Chapter 02. Each project carries its own recognition;
  * then AnimaLabs holds the plum surface with its media on the right, and
  * OpenCraft reverses the balance on the forest surface.
  */
@@ -128,28 +128,11 @@ export function Hackathons() {
       data-testid="chapter-hackathons"
       data-zone="hackathons"
       data-chapter="hackathons"
+      data-takeover=""
       aria-labelledby="hackathons-heading"
     >
       <div className="chapter__inner">
-        <ChapterEntry chapter={chapter} aside="Two team projects, two track wins">
-          <ul className="hack__index" data-testid="hackathons-index" data-reveal="">
-            {hackathonProjects.map((project, index) => (
-              <li className="hack__index-item arrive" style={{ '--i': index } as CSSProperties} key={project.id}>
-                <a className="hack__index-name" href={`#project-${project.id}`}>
-                  {project.name}
-                </a>
-                <p className="label hack__index-event">{project.award?.event}</p>
-                <ul className="hack__index-titles">
-                  {project.award?.titles.map(({ outcome, title }) => (
-                    <li key={title}>
-                      <span className="label">{outcome}</span> {title}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </ChapterEntry>
+        <ChapterEntry chapter={chapter} />
       </div>
 
       <Spread project={animalabs} media="right" eager />

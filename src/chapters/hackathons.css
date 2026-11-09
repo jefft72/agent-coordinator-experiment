@@ -1,42 +1,7 @@
-/* Chapter 01. The entry is on the plum surface; the two spreads are authored
+/* Chapter 02. The entry is on the plum surface; the two spreads are authored
    viewport-scale compositions with the media on opposite sides. */
 
-.hack__index {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px 48px;
-  margin-top: 30px;
-  padding-top: 16px;
-  border-top: 1px solid var(--rule);
-}
-.hack__index-name {
-  display: inline-block;
-  font: 900 var(--row-size) / 0.86 var(--display);
-  text-transform: uppercase;
-  color: var(--paper);
-  text-decoration: none;
-}
-.hack__index-name:hover,
-.hack__index-name:focus-visible {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.12em;
-}
-.hack__index-event {
-  margin-top: 8px;
-}
-.hack__index-titles {
-  margin-top: 4px;
-}
-.hack__index-titles li {
-  font: 600 var(--body-size) / 1.3 var(--text);
-  color: var(--paper);
-}
-.hack__index-titles li + li {
-  margin-top: 2px;
-}
-
-/* Spreads. The first follows the index closely so the real media is inside
+/* Spreads. The first follows the title closely so the real media is inside
    the chapter's first viewport; the second keeps more air above it because
    the surface changes there. */
 
@@ -89,10 +54,10 @@
     transform: translateY(calc((1 - var(--award)) * 8px));
     opacity: var(--award);
   }
-  .spread__media {
+  .spread__media .media__image {
     clip-path: inset(0 0 0 calc((1 - var(--reveal, 1)) * 34%));
   }
-  .spread--media-left .spread__media {
+  .spread--media-left .spread__media .media__image {
     clip-path: inset(0 calc((1 - var(--reveal, 1)) * 34%) 0 0);
   }
   .spread__media img {
@@ -115,7 +80,7 @@
     padding-bottom: 0;
   }
   /* A grid item sticks only within its own grid area, so the tail is a fifth
-     row the media area spans: the overlap plus a margin, so the paper edge
+     row the media area spans: the overlap plus a margin, so the chapter edge
      never reaches the proof links while the media is still held. */
   .spread--media-left .spread__grid {
     grid-template-rows: auto auto auto auto calc(32vh + 56px);
@@ -273,11 +238,6 @@
 }
 
 @media (max-width: 767px) {
-  .hack__index {
-    grid-template-columns: 1fr;
-    gap: 28px;
-    margin-top: 32px;
-  }
   .spread {
     margin-top: 32px;
     padding: 40px 0 72px;

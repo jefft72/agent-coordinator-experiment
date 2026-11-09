@@ -252,3 +252,10 @@
     margin-top: 32px;
   }
 }
+
+/* The next chapter advances over the held OpenCraft media. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  #ventures {
+    margin-top: -32vh;
+  }
+}

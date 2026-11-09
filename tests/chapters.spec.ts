@@ -23,7 +23,7 @@ import {
   waitForScrollIdle,
 } from './helpers';
 
-const CHAPTER_IDS = ['hackathons', 'experience', 'ventures', 'about', 'contact'];
+const CHAPTER_IDS = ['experience', 'hackathons', 'ventures', 'about', 'contact'];
 
 /** Asserts a computed rgb() colour is within two units per channel of the authored one. */
 function expectNear(color: string, rgb: [number, number, number]) {
@@ -184,7 +184,7 @@ test.describe('chapters', () => {
     await gotoAndSettle(page, '/?intro=skip');
     await waitForRenderState(page, ['ready']);
     const end = await page.locator('#opening').evaluate((element) => (element as HTMLElement).offsetHeight);
-    const read = () => page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-takeover], [data-progress], #hackathons'), (element) => ({
+    const read = () => page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-takeover], [data-progress], #experience'), (element) => ({
       reveal: element.style.getPropertyValue('--reveal'),
       takeover: element.style.getPropertyValue('--takeover'),
       progress: element.style.getPropertyValue('--progress'),
@@ -219,7 +219,7 @@ test.describe('chapters', () => {
     });
   }
 
-  test('every contribution sentence is on the page, in blocks or behind a labelled control', async ({ page }) => {
+  test('every project feature and experience contribution is readable in blocks or labelled controls', async ({ page }) => {
     for (const project of projects) {
       const node = article(page, project.id);
       const tabs = node.locator('[role="tab"]');
@@ -245,28 +245,26 @@ test.describe('chapters', () => {
     }
   });
 
-  test('both hackathon wins are encountered in order by scrolling, before any other role', async ({ page }) => {
+  test('each hackathon win has one award block in its spread, after Experience and before Ventures', async ({ page }) => {
+    await expect(page.locator('[data-testid="hackathons-index"], .hack__index')).toHaveCount(0);
     const positions = await page.evaluate(() => {
-      const top = (selector: string) => {
-        const el = document.querySelector(selector);
-        return el ? el.getBoundingClientRect().top + window.scrollY : Number.NaN;
-      };
+      const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top + window.scrollY;
       return {
-        index: top('[data-testid="hackathons-index"]'),
+        rtx: top('[data-testid="project-rtx"]'),
         animalabs: top('[data-testid="award-animalabs"]'),
         opencraft: top('[data-testid="award-opencraft"]'),
-        judi: top('[data-testid="project-judi"]'),
+        ventures: top('#ventures'),
       };
     });
-    expect(positions.index).toBeLessThan(positions.animalabs);
+    expect(positions.rtx).toBeLessThan(positions.animalabs);
     expect(positions.animalabs).toBeLessThan(positions.opencraft);
-    expect(positions.opencraft).toBeLessThan(positions.judi);
-
-    const index = page.locator('[data-testid="hackathons-index"]');
+    expect(positions.opencraft).toBeLessThan(positions.ventures);
+    await expect(page.locator('[data-testid^="award-"]')).toHaveCount(hackathonProjects.length);
     for (const project of hackathonProjects) {
-      await expect(index).toContainText(project.name);
-      await expect(index).toContainText(project.award?.event ?? '');
-      for (const { title } of project.award?.titles ?? []) await expect(index).toContainText(title);
+      const award = article(page, project.id).getByTestId(`award-${project.id}`);
+      await expect(award).toHaveCount(1);
+      await expect(award).toContainText(project.award!.event);
+      for (const { title } of project.award!.titles) await expect(award).toContainText(title);
     }
 
     // Scroll the way a reader would and confirm each award block passes through the viewport.
@@ -299,7 +297,8 @@ test.describe('chapters', () => {
     const media = await requireBox(article(page, 'animalabs').locator('img').first());
     if (testInfo.project.name === 'desktop') {
       expect(media.y, 'the real AnimaLabs media starts inside the first Hackathons viewport').toBeLessThan(vh * 0.6);
-      expect(media.y + media.height, 'and at least half of it shows there').toBeGreaterThan(vh);
+      const visibleHeight = Math.min(vh, media.y + media.height) - Math.max(clearance, media.y);
+      expect(visibleHeight, 'at least half of the real image is visible on arrival').toBeGreaterThanOrEqual(media.height * 0.5);
     }
     await page.locator('#experience').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
     await waitForScrollIdle(page, 200);
@@ -324,13 +323,14 @@ test.describe('chapters', () => {
   test('arrivals and takeovers are scroll-linked, settle in reading position, and reverse on the way back up', async ({ page }) => {
     const spread = article(page, 'opencraft');
     const head = spread.locator('.spread__head');
+    expect(await spread.locator('.spread__media').evaluate((element) => getComputedStyle(element).clipPath), 'the image reveal never crops its caption').toBe('none');
     const readSpread = () =>
       spread.evaluate((el) => ({
         state: el.dataset.revealState,
         reveal: Number(el.style.getPropertyValue('--reveal')),
         transform: getComputedStyle(el.querySelector('.spread__head')!).transform,
         opacity: Number(getComputedStyle(el.querySelector('.spread__head')!).opacity),
-        clip: getComputedStyle(el.querySelector('.spread__media')!).clipPath,
+        clip: getComputedStyle(el.querySelector('.spread__media .media__image')!).clipPath,
       }));
     const placeTop = async (selector: string, fraction: number) => {
       await page.evaluate(
@@ -378,15 +378,15 @@ test.describe('chapters', () => {
     expect(state.state).toBe('arriving');
     expect(state.reveal).toBeCloseTo(midway, 2);
 
-    // The Experience takeover: its surface rising writes --takeover on itself and --covered on the chapter
+    // The Ventures takeover: its surface rising writes --takeover on itself and --covered on the chapter
     // beneath; only the OpenCraft media plane recedes, and every word of the outgoing spread stays opaque.
-    await placeTop('#experience', 0.65);
+    await placeTop('#ventures', 0.65);
     const takeover = await page.evaluate(() => {
       const opaque = (selector: string) => Number(getComputedStyle(document.querySelector(selector)!).opacity);
       return {
-        takeover: Number(document.getElementById('experience')!.style.getPropertyValue('--takeover')),
+        takeover: Number(document.getElementById('ventures')!.style.getPropertyValue('--takeover')),
         covered: Number(document.getElementById('hackathons')!.style.getPropertyValue('--covered')),
-        title: getComputedStyle(document.getElementById('experience-heading')!).transform,
+        title: getComputedStyle(document.getElementById('ventures-heading')!).transform,
         recedes: getComputedStyle(document.querySelector('#project-opencraft .recedes')!).transform,
         recedesIsMedia: document.querySelector('#project-opencraft .recedes')!.classList.contains('spread__media'),
         mediaOpacity: opaque('#project-opencraft .recedes'),
@@ -406,16 +406,16 @@ test.describe('chapters', () => {
     expect(takeover.recedes).not.toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     expect(takeover.mediaOpacity).toBe(1);
     expect(takeover.textOpacity).toEqual([1, 1, 1, 1]);
-    await placeTop('#experience', 0.05);
+    await placeTop('#ventures', 0.05);
     const settled = await page.evaluate(() => ({
-      takeover: Number(document.getElementById('experience')!.style.getPropertyValue('--takeover')),
-      title: getComputedStyle(document.getElementById('experience-heading')!).transform,
-      lead: getComputedStyle(document.querySelector('[data-testid="project-judi"] .project__lead')!).transform,
+      takeover: Number(document.getElementById('ventures')!.style.getPropertyValue('--takeover')),
+      title: getComputedStyle(document.getElementById('ventures-heading')!).transform,
+      lead: getComputedStyle(document.querySelector('[data-testid="project-diffex"] .venture-diffex__title')!).transform,
     }));
     expect(settled.takeover).toBe(1);
     expect(settled.title).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     expect(settled.lead).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    for (const id of ['ventures', 'about']) {
+    for (const id of ['hackathons', 'ventures', 'about']) {
       await expect(page.locator(`#${id}`)).toHaveAttribute('data-takeover', '');
     }
   });
@@ -439,7 +439,7 @@ test.describe('chapters', () => {
           rule: scale(getComputedStyle(award, '::before').transform),
           ruleOrigin: getComputedStyle(award, '::before').transformOrigin,
           titles,
-          clip: getComputedStyle(spread.querySelector('.spread__media')!).clipPath,
+          clip: getComputedStyle(spread.querySelector('.spread__media .media__image')!).clipPath,
           summaryTop: spread.querySelector('.spread__summary')!.getBoundingClientRect().top,
         };
       }, id);
@@ -504,7 +504,7 @@ test.describe('chapters', () => {
     expect(state.ruleOrigin).not.toMatch(/^0px /);
   });
 
-  test('desktop: the OpenCraft media holds while the light Experience surface advances over it', async ({ page }, testInfo) => {
+  test('desktop: the OpenCraft media holds while the dark Ventures surface advances over it', async ({ page }, testInfo) => {
     skipUnlessProject(testInfo, 'desktop');
     const clearance = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-clearance')));
     const media = article(page, 'opencraft').locator('figure.spread__media');
@@ -517,16 +517,16 @@ test.describe('chapters', () => {
     const held = clearance + 16;
     expect(box.y, 'the media is held under the header').toBeLessThanOrEqual(held + 1);
     expect(box.y, 'the media is held under the header').toBeGreaterThanOrEqual(held - 40);
-    // The cover: Experience's surface rises over the held media before the media is pushed away.
+    // The cover: Ventures' surface rises over the held media before the media is pushed away.
     await page.evaluate(() => {
-      const top = document.getElementById('experience')!.getBoundingClientRect().top + window.scrollY;
+      const top = document.getElementById('ventures')!.getBoundingClientRect().top + window.scrollY;
       window.scrollTo({ top: top - window.innerHeight * 0.55, behavior: 'instant' });
     });
     await page.waitForTimeout(150);
     box = await requireBox(media);
-    const experience = await requireBox(chapter(page, 'experience'));
-    expect(experience.y, 'the paper edge has risen above the bottom of the held media').toBeLessThan(box.y + box.height);
-    expect(experience.y, 'and the media is still visible above it').toBeGreaterThan(box.y + 40);
+    const ventures = await requireBox(chapter(page, 'ventures'));
+    expect(ventures.y, 'the dark edge has risen above the bottom of the held media').toBeLessThan(box.y + box.height);
+    expect(ventures.y, 'and the media is still visible above it').toBeGreaterThan(box.y + 40);
     expect(box.y, 'the media is still held, not pushed').toBeLessThanOrEqual(held + 1);
     expect(box.y, 'the media is still held, not pushed').toBeGreaterThanOrEqual(held - 40);
     const text = await page.evaluate(() =>
@@ -539,7 +539,7 @@ test.describe('chapters', () => {
     expect(await media.evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
     const stacked = await page.evaluate(() => {
       const hack = document.getElementById('hackathons')!.getBoundingClientRect();
-      const exp = document.getElementById('experience')!.getBoundingClientRect();
+      const exp = document.getElementById('ventures')!.getBoundingClientRect();
       return exp.top - hack.bottom;
     });
     expect(Math.round(stacked)).toBe(0);
@@ -837,7 +837,7 @@ test.describe('chapters', () => {
   test('the header marks the current chapter and takes its surface', async ({ page }) => {
     const header = page.locator('header[data-testid="site-header"]');
     const current = () => header.locator('a[aria-current="true"]');
-    for (const id of ['hackathons', 'experience', 'ventures', 'about', 'contact']) {
+    for (const id of ['experience', 'hackathons', 'ventures', 'about', 'contact']) {
       await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
       await waitForScrollIdle(page, 200);
       // The last destination may not reach the header line when the page cannot scroll further.
@@ -869,10 +869,10 @@ test.describe('chapters', () => {
   });
 
   test('the header palette stays readable on every frame of a zone change', async ({ page }) => {
-    // Land on Experience, the one light surface, so the next boundary flips the header from ink on paper to paper on forest.
-    await page.locator('#experience').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    // Land on Hackathons so upward scrolling crosses back to the light Experience surface.
+    await page.locator('#hackathons').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
     await waitForScrollIdle(page, 200);
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.zone)).toBe('experience');
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.zone)).toBe('hackathons');
     await page.waitForTimeout(450);
     await page.mouse.move(page.viewportSize()!.width / 2, page.viewportSize()!.height / 2);
 
@@ -911,11 +911,11 @@ test.describe('chapters', () => {
       return [...zones];
     };
 
-    const up = await crossBoundary(-240, 'experience');
-    expect(up[up.length - 1]).toBe('opencraft');
+    const up = await crossBoundary(-240, 'hackathons');
+    expect(up[up.length - 1]).toBe('experience');
     await waitForScrollIdle(page, 200);
-    const down = await crossBoundary(240, 'opencraft');
-    expect(down[down.length - 1]).toBe('experience');
+    const down = await crossBoundary(240, 'experience');
+    expect(down[down.length - 1]).toBe('hackathons');
   });
 
   test('clicking the header links lands each heading below the fixed header', async ({ page }) => {
@@ -1073,7 +1073,7 @@ test.describe('cold chapter links', () => {
   test('a fresh visit to /#hackathons with the scene lands on the heading and keeps both wins readable', async ({ page }) => {
     await gotoAndSettle(page, '/#hackathons');
     await expectAnchorPlaced(page, 'hackathons');
-    await expect(page.locator('[data-testid="hackathons-index"]')).toBeVisible();
+    await expect(page.locator('[data-testid="hackathons-index"]')).toHaveCount(0);
     for (const project of ['animalabs', 'opencraft']) {
       await expect(article(page, project)).toBeVisible();
     }

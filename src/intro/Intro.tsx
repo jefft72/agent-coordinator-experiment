@@ -42,7 +42,7 @@ export function Intro() {
   const skip = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const section = event.currentTarget.closest<HTMLElement>('.opening');
-    const target = document.getElementById('hackathons');
+    const target = document.getElementById('experience');
     if (!section || !target) return;
     event.preventDefault();
     window.scrollTo({ top: section.offsetTop + section.offsetHeight, behavior: 'instant' });
@@ -62,7 +62,7 @@ export function Intro() {
           <span className="opening__first">{identity.first}</span> <span className="opening__last">{identity.last}</span>
         </h1>
         <LaptopControl />
-        <a className="opening__skip label" href="#hackathons" onClick={skip} data-testid="skip-opening">
+        <a className="opening__skip label" href="#experience" onClick={skip} data-testid="skip-opening">
           {enter ? 'Enter the site' : 'Skip intro'}
         </a>
         {enter ? null : (

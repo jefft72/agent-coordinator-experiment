@@ -162,7 +162,7 @@ export function IntroScene({ compact }: IntroSceneProps) {
       root.dataset.introLive = live;
     }
     if (frame.pane && !reduced) {
-      const gallery = document.getElementById('hackathons');
+      const gallery = document.getElementById('experience');
       const naturalTop = gallery ? documentTop(gallery) - window.scrollY : size.height;
       const x = frame.pane.left * size.width;
       const y = frame.pane.top * size.height - naturalTop;

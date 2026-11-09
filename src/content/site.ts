@@ -1,6 +1,6 @@
 /**
  * Single source of truth for every word on the site.
- * Every sentence is quoted or closely paraphrased from the supplied résumé copy.
+ * Project descriptions draw from the supplied résumé and verified project pages.
  * No tagline, no positioning language, no graduation date, no phone number, no future award.
  * Apostrophes are the typographic form (U+2019) throughout.
  */
@@ -30,15 +30,15 @@ export const identity: Identity = {
 
 /** The chapters after the opening, in page order. Contact is a destination inside About. */
 export const chapters: Chapter[] = [
-  { id: 'hackathons', number: '01', title: 'Hackathons' },
-  { id: 'experience', number: '02', title: 'Experience' },
+  { id: 'experience', number: '01', title: 'Experience' },
+  { id: 'hackathons', number: '02', title: 'Hackathons' },
   { id: 'ventures', number: '03', title: 'Ventures' },
   { id: 'about', number: '04', title: 'About' },
 ];
 
 export const nav: NavItem[] = [
-  { label: 'Hackathons', href: '#hackathons' },
   { label: 'Experience', href: '#experience' },
+  { label: 'Hackathons', href: '#hackathons' },
   { label: 'Ventures', href: '#ventures' },
   { label: 'About', href: '#about' },
   { label: 'Contact', href: '#contact' },
@@ -48,9 +48,9 @@ const animalabs: Project = {
   id: 'animalabs',
   name: 'AnimaLabs',
   kind: 'Research agents and simulation reports',
-  role: 'Cal Hacks 13.0 team project, agent layer and reporting pipeline',
+  role: 'Cal Hacks 13.0 team project',
   summary:
-    'I built the research and analyst agents, along with an agent-driven LaTeX reporting pipeline grounded in deterministic simulation analysis.',
+    'AnimaLabs brings literature search, experiment planning and C. elegans simulation into one research workspace. Agents prepare cited proposals and turn simulation results into scientific reports.',
   figures: ['7 simulation-based reports', '23 charts', 'Checksum-verified artifacts'],
   contributions: [
     {
@@ -64,7 +64,7 @@ const animalabs: Project = {
       label: 'Analyst agent',
       body: [
         'The analyst agent turns simulation outputs into findings and compares them with published studies.',
-        'Our team’s simulations reproduced published Parkinson’s disease findings on data the model was not fitted to.',
+        'The project’s simulations reproduced published Parkinson’s disease findings on data the model was not fitted to.',
       ],
       steps: ['simulate', 'compare'],
     },
@@ -115,8 +115,8 @@ const opencraft: Project = {
   id: 'opencraft',
   name: 'OpenCraft',
   kind: 'Multi-agent coordination in Minecraft',
-  role: 'HackPrinceton Spring 2026 team project, coordination backend',
-  summary: 'I built the coordination backend that lets Minecraft agents share jobs, state, and memory.',
+  role: 'HackPrinceton Spring 2026 team project',
+  summary: 'OpenCraft lets players direct a team of Minecraft agents through a shared group chat. Mining, crafting and scouting agents coordinate tasks, share world state and remember player preferences.',
   figures: ['Supabase Postgres, Realtime, and pgvector'],
   contributions: [
     {
@@ -137,7 +137,7 @@ const opencraft: Project = {
     {
       id: 'testing',
       label: 'Integration testing',
-      body: ['I built an integration harness that simulates job contention, memory writes, and chat-based task handoff.'],
+      body: ['An integration harness simulates job contention, memory writes, and chat-based task handoff.'],
       steps: ['harness'],
     },
   ],
@@ -371,8 +371,8 @@ const uplate: Project = {
   ],
 };
 
-/** Ordered as the page presents them: the two hackathon wins, the two experience roles, the two ventures. */
-export const projects: Project[] = [animalabs, opencraft, judi, rtx, diffex, uplate];
+/** Ordered as the page presents them: the two experience roles, the two hackathon projects, the two ventures. */
+export const projects: Project[] = [judi, rtx, animalabs, opencraft, diffex, uplate];
 
 export const projectById: Record<ProjectId, Project> = { animalabs, opencraft, judi, rtx, diffex, uplate };
 

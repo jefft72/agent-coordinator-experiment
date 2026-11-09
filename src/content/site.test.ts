@@ -20,7 +20,7 @@ import type { ProjectId } from './types';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
 
-const ORDER: ProjectId[] = ['animalabs', 'opencraft', 'judi', 'rtx', 'diffex', 'uplate'];
+const ORDER: ProjectId[] = ['judi', 'rtx', 'animalabs', 'opencraft', 'diffex', 'uplate'];
 
 /** Every destination the supervisor verified. Nothing else may be linked. */
 const VERIFIED_LINKS = new Set([
@@ -91,15 +91,15 @@ describe('project order', () => {
     expect(hackathonProjects.map((project) => project.id)).toEqual(['animalabs', 'opencraft']);
     expect(experienceProjects.map((project) => project.id)).toEqual(['judi', 'rtx']);
     expect(ventureProjects.map((project) => project.id)).toEqual(['diffex', 'uplate']);
-    expect([...hackathonProjects, ...experienceProjects, ...ventureProjects]).toEqual(projects);
+    expect([...experienceProjects, ...hackathonProjects, ...ventureProjects]).toEqual(projects);
     expect(hackathonProjects.every((project) => project.award !== undefined)).toBe(true);
     expect([...experienceProjects, ...ventureProjects].every((project) => project.award === undefined)).toBe(true);
   });
 
   it('names the four chapters in order with numbered labels that match the navigation', () => {
     expect(chapters.map((chapter) => [chapter.id, chapter.number, chapter.title])).toEqual([
-      ['hackathons', '01', 'Hackathons'],
-      ['experience', '02', 'Experience'],
+      ['experience', '01', 'Experience'],
+      ['hackathons', '02', 'Hackathons'],
       ['ventures', '03', 'Ventures'],
       ['about', '04', 'About'],
     ]);
@@ -110,6 +110,12 @@ describe('project order', () => {
 });
 
 describe('project fields', () => {
+  it('describes hackathons as projects without personal contribution claims', () => {
+    for (const project of hackathonProjects) {
+      expect([project.role, text(project.id)].join(' ')).not.toMatch(/\bI(?:’m| |’ve)|\bmy\b|\bour team\b/i);
+    }
+  });
+
   it('gives every project a name, kind, role, summary, and at least two contributions', () => {
     for (const project of projects) {
       expect(project.name.trim(), project.id).not.toBe('');
@@ -122,18 +128,18 @@ describe('project fields', () => {
 
   it('uses the verified names and plain descriptors', () => {
     expect(projects.map((project) => project.name)).toEqual([
-      'AnimaLabs',
-      'OpenCraft',
       'Judi Health',
       'Purdue Data Mine / RTX',
+      'AnimaLabs',
+      'OpenCraft',
       'Diffex',
       'UPlate',
     ]);
     expect(projects.map((project) => project.kind)).toEqual([
-      'Research agents and simulation reports',
-      'Multi-agent coordination in Minecraft',
       'Firecracker execution platform',
       'Aircraft trajectory research',
+      'Research agents and simulation reports',
+      'Multi-agent coordination in Minecraft',
       'Rust agent harness',
       'Campus dining and nutrition',
     ]);
@@ -148,17 +154,17 @@ describe('project fields', () => {
     expect(projectById.rtx.dates).toBe('August 2026 to present, remote');
     expect(projectById.uplate.role).toBe('Co-founder');
     expect(projectById.uplate.dates).toBe('August 2025 to July 2026, remote');
-    expect(projectById.animalabs.role).toBe('Cal Hacks 13.0 team project, agent layer and reporting pipeline');
+    expect(projectById.animalabs.role).toBe('Cal Hacks 13.0 team project');
     expect(projectById.animalabs.dates).toBeUndefined();
-    expect(projectById.opencraft.role).toBe('HackPrinceton Spring 2026 team project, coordination backend');
+    expect(projectById.opencraft.role).toBe('HackPrinceton Spring 2026 team project');
     expect(projectById.opencraft.dates).toBeUndefined();
     for (const project of projects) {
       if (project.dates) expect(project.dates).not.toMatch(/[–—]/);
     }
   });
 
-  it('writes every summary in the first person', () => {
-    for (const project of projects) {
+  it('keeps individual experience summaries in the first person', () => {
+    for (const project of [...experienceProjects, ...ventureProjects]) {
       expect(project.summary, project.id).toMatch(/^I(?:’m| )/);
     }
   });
@@ -445,10 +451,10 @@ describe('résumé coverage', () => {
     ['uplate', 'semantic chunks and supplies relevant context to Google’s Gemini API'],
     ['animalabs', 'searches Europe PMC through Apify and proposes experiments with citations'],
     ['animalabs', 'turns simulation outputs into findings and compares them with published studies'],
-    ['animalabs', 'agent-driven LaTeX reporting pipeline grounded in deterministic simulation analysis'],
+    ['animalabs', 'literature search, experiment planning and C. elegans simulation'],
     ['animalabs', 'The agent-driven reporting pipeline produces LaTeX reports and checksum-verified artifacts'],
-    ['animalabs', 'Our team’s simulations reproduced published Parkinson’s disease findings on data the model was not fitted to'],
-    ['opencraft', 'share jobs, state, and memory'],
+    ['animalabs', 'The project’s simulations reproduced published Parkinson’s disease findings on data the model was not fitted to'],
+    ['opencraft', 'coordinate tasks, share world state and remember player preferences'],
     ['opencraft', 'Supabase Postgres, Realtime, and pgvector to store jobs, track agents, and share memory'],
     ['opencraft', 'simulates job contention, memory writes, and chat-based task handoff'],
   ] as Array<[ProjectId, string]>)('%s copy includes "%s"', (id, phrase) => {
@@ -486,8 +492,8 @@ describe('identity and navigation', () => {
 
   it('exposes the five destinations in order', () => {
     expect(nav.map((item) => [item.label, item.href])).toEqual([
-      ['Hackathons', '#hackathons'],
       ['Experience', '#experience'],
+      ['Hackathons', '#hackathons'],
       ['Ventures', '#ventures'],
       ['About', '#about'],
       ['Contact', '#contact'],
