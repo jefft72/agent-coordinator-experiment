@@ -186,6 +186,20 @@
   max-width: none;
 }
 
+/* When the other win is selected the AnimaLabs field is narrow: the caption
+   stacks under the descriptor and the aperture drops to make room, so the two
+   small texts keep their own places. */
+.gallery__stage[data-selected='opencraft'] .panel--animalabs .panel__caption--aperture {
+  right: auto;
+  left: 28px;
+  top: 38px;
+  text-align: left;
+}
+.gallery__stage[data-selected='opencraft'] .panel--animalabs .aperture {
+  top: 66px;
+  width: min(100cqw - 48px, (100cqh + 12px) * 1.395);
+}
+
 /* OpenCraft: the landscape. Edge to edge in its field, cut by a slant where
    the off-white band begins. */
 .landscape {
