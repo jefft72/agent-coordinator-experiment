@@ -51,6 +51,7 @@ Remove the override once `@typescript-eslint/typescript-estree` declares `minima
 
 `.github/workflows/pages.yml` runs on every pull request, on every push to `main`, and on manual dispatch.
 Its `check` job installs dependencies with `npm ci`, runs `npm run lint` and `npm test`, installs Google Chrome for Playwright, runs `npm run test:browser`, and uploads `dist-subpath/` as the Pages artifact.
+The `check` job runs on GitHub's Apple Silicon runner (`macos-latest`): headless Chrome renders the scene in software, and the Linux runners are slow enough that the page's stall deadline hands over to the fallback and the scene checks fail.
 Pull requests stop there; they never deploy.
 On a push to `main`, or a manual run, the `deploy` job waits for `check` to pass and then publishes that artifact to GitHub Pages through the `github-pages` environment, so the site serves under `/agent-coordinator-experiment/`.
 Deployments are serialized: a queued deploy waits for the one in progress rather than cancelling it.

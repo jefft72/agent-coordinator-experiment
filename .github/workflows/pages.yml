@@ -13,7 +13,10 @@ permissions:
 jobs:
   check:
     name: Lint, test, build, and browser checks
-    runs-on: ubuntu-latest
+    # Apple Silicon, like the machines the browser suite is verified on. Headless Chrome renders the
+    # scene in software, and on the Linux runners that is slow enough for the page's own stall
+    # deadline to hand over to the fallback, which fails every check that expects the live scene.
+    runs-on: macos-latest
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
