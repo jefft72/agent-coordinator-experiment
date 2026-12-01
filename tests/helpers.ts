@@ -266,15 +266,6 @@ export function focusedHref(page: Page): Promise<string | null> {
   });
 }
 
-/** Presses Tab until the locator is focused. Returns false when the budget runs out. */
-export async function tabUntilFocused(page: Page, locator: Locator, maxTabs = 12): Promise<boolean> {
-  for (let i = 0; i < maxTabs; i += 1) {
-    await page.keyboard.press('Tab');
-    if (await locator.evaluate((el) => el === document.activeElement)) return true;
-  }
-  return false;
-}
-
 /** Presses Shift+Tab until the focused anchor has the given href. */
 export async function shiftTabUntilHref(page: Page, href: string, maxTabs = 12): Promise<boolean> {
   for (let i = 0; i < maxTabs; i += 1) {

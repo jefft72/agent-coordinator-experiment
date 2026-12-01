@@ -14,7 +14,6 @@ import {
   scene,
   skipIntroButton,
   skipUnlessProject,
-  tabUntilFocused,
   waitForLoadState,
   waitForRenderState,
 } from './helpers';
@@ -43,16 +42,21 @@ test.describe('loader', () => {
   });
 
   test('skip intro bypasses the loader from the keyboard', async ({ page }) => {
+    // The intro ends on its own within a few seconds. On a slow machine that used to happen before the test
+    // reached Skip, which left it clicking a button that was already gone. Holding the page's clock keeps the
+    // intro open until Enter is pressed.
+    await page.clock.install({ time: 0 });
+    await page.clock.pauseAt(1000);
     await page.goto('/', { waitUntil: 'commit' });
     const skip = skipIntroButton(page);
     await expect(skip).toBeVisible();
+    await expect(htmlRoot(page)).toHaveAttribute('data-load-state', 'loading');
 
-    if (await tabUntilFocused(page, skip, 6)) {
-      await expect(skip).toBeFocused();
-      await page.keyboard.press('Enter');
-    } else {
-      await skip.click();
-    }
+    // Focus is placed directly: tabbing there passes every link behind the intro and scrolls the page.
+    await skip.focus();
+    await expect(skip).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.clock.resume();
 
     await expect(htmlRoot(page)).toHaveAttribute('data-load-state', 'bypassed', { timeout: 2_000 });
     await expect(intro(page)).toBeHidden();
